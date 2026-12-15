@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@keyframes progressShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+.animate-progress-shimmer {
+  animation: progressShimmer 1.4s ease-in-out infinite;
+}
+
+@media print {
+  .print\:hidden {
+    display: none !important;
+  }
+  .print\:border-none {
+    border-style: none !important;
+  }
+  .print\:shadow-none {
+    box-shadow: none !important;
+  }
+  .print\:p-0 {
+    padding: 0 !important;
+  }
+  .print\:text-slate-700 {
+    color: rgb(51, 65, 85) !important;
+  }
+  body {
+    background-color: white !important;
+    color: black !important;
+  }
+}
