@@ -1,0 +1,89 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@keyframes progressShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+.animate-progress-shimmer {
+  animation: progressShimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes fireFlicker {
+  0%, 100% {
+    transform: scale(1) rotate(-1deg);
+    filter: brightness(1);
+  }
+  25% {
+    transform: scale(1.06) rotate(1.5deg);
+    filter: brightness(1.18);
+  }
+  50% {
+    transform: scale(0.97) rotate(-0.8deg);
+    filter: brightness(0.95);
+  }
+  75% {
+    transform: scale(1.04) rotate(1deg);
+    filter: brightness(1.12);
+  }
+}
+
+@keyframes firePulse {
+  0%, 100% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes burnText {
+  0%, 100% {
+    text-shadow: 0 0 8px rgba(251, 146, 60, 0.9), 0 -4px 16px rgba(239, 68, 68, 0.85);
+    opacity: 0.95;
+  }
+  50% {
+    text-shadow: 0 0 18px rgba(251, 191, 36, 1), 0 -8px 26px rgba(234, 88, 12, 0.95);
+    opacity: 0.7;
+  }
+}
+
+.animate-fire-flicker {
+  animation: fireFlicker 1.2s ease-in-out infinite;
+}
+
+.animate-fire-pulse {
+  animation: firePulse 1.8s ease-in-out infinite;
+}
+
+.animate-burn-text {
+  animation: burnText 1.1s ease-in-out infinite;
+}
+
+@media print {
+  .print\:hidden {
+    display: none !important;
+  }
+  .print\:border-none {
+    border-style: none !important;
+  }
+  .print\:shadow-none {
+    box-shadow: none !important;
+  }
+  .print\:p-0 {
+    padding: 0 !important;
+  }
+  .print\:text-slate-700 {
+    color: rgb(51, 65, 85) !important;
+  }
+  body {
+    background-color: white !important;
+    color: black !important;
+  }
+}
