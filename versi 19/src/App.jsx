@@ -27,7 +27,6 @@ import {
 } from './components/Modals';
 import LoadingOverlay from './components/LoadingOverlay';
 import GlassSkeleton from './components/GlassSkeleton';
-import ScrollRevealContainer from './components/ScrollRevealContainer';
 import ThemeSwitcher from './components/ThemeSwitcher';
 import AnimatedNumber from './components/AnimatedNumber';
 import BcaMobileHome from './components/BcaMobileHome';
@@ -2912,10 +2911,6 @@ function App() {
         {showGlassSkeleton ? (
           <GlassSkeleton message={loadingMessage} selectedYear={selectedYear} />
         ) : (
-        <ScrollRevealContainer
-          enabled={activeTab !== 'laporan'}
-          watchKey={`${activeTab}-${selectedYear}`}
-        >
         <div key={`tab-${activeTab}-${selectedYear}`} className="animate-tab-enter">
         {activeTab === 'dashboard' && (
           <>
@@ -3191,7 +3186,6 @@ function App() {
         )}
         </Suspense>
         </div>
-        </ScrollRevealContainer>
         )}
         </main>
 
