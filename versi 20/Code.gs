@@ -1643,6 +1643,9 @@ function doPost(e) {
       case "deleteFiscalYear":
         result = deleteFiscalYear(args[0], args[1], args[2]);
         break;
+      case "importSimpleExcelYear":
+        result = importSimpleExcelYear(args[0], args[1], args[2], args[3]);
+        break;
       case "ak_getTransactions":
         result = ak_getTransactions(args[0]);
         break;
@@ -2431,6 +2434,253 @@ function deleteFiscalYear(targetYear, adminUsername, adminPassword) {
       status: "success",
       deleted_year: cleanTarget,
       message: "Tahun Anggaran " + cleanTarget + " beserta seluruh data arsipnya berhasil dihapus permanen."
+    };
+  } catch (error) {
+    return { status: "error", message: error.toString() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Helper internal: ganti hanya baris pada tahun target secara 1x batch setValues
+ * (baris tahun lain tetap utuh 100%, format kolom kode tetap teks '@')
+ */
+function replaceYearRowsBatch_(sheet, fallbackHeaders, cleanYear, newPayloads, keepExistingPredicate) {
+  let lastRow = sheet.getLastRow();
+  let lastCol = sheet.getLastColumn();
+  if (lastRow === 0 || lastCol === 0) {
+    sheet.getRange(1, 1, 1, fallbackHeaders.length).setValues([fallbackHeaders]);
+    lastRow = 1;
+    lastCol = fallbackHeaders.length;
+  }
+  ensureTahunColumn_(sheet, DEFAULT_FISCAL_YEAR);
+  lastRow = sheet.getLastRow();
+  lastCol = sheet.getLastColumn();
+
+  const allValues = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+  const headers = allValues[0].map(h => String(h || "").trim());
+  const tahunIdx = headers.indexOf("tahun");
+
+  const keptOtherYears = [];
+  const keptProtectedSameYear = [];
+
+  for (let i = 1; i < allValues.length; i++) {
+    const rawRow = allValues[i];
+    const isSameYear = tahunIdx !== -1 && rowMatchesYear_(rawRow[tahunIdx], cleanYear);
+    if (!isSameYear) {
+      // Pastikan kolom teks pada tahun lain tidak berubah menjadi Date
+      const cleanOther = rawRow.map((val, cIdx) => {
+        const h = headers[cIdx];
+        if (val instanceof Date && isTextCodeHeader_(h)) return recoverCodeFromDate_(val);
+        if ((isTextCodeHeader_(h) || h === "tahun") && val !== "" && val !== null && val !== undefined) return String(val);
+        return val;
+      });
+      keptOtherYears.push(cleanOther);
+    } else if (typeof keepExistingPredicate === "function" && keepExistingPredicate(rawRow, headers)) {
+      const cleanSame = rawRow.map((val, cIdx) => {
+        const h = headers[cIdx];
+        if (val instanceof Date && isTextCodeHeader_(h)) return recoverCodeFromDate_(val);
+        if ((isTextCodeHeader_(h) || h === "tahun") && val !== "" && val !== null && val !== undefined) return String(val);
+        return val;
+      });
+      keptProtectedSameYear.push(cleanSame);
+    }
+  }
+
+  const incomingRows = (newPayloads || []).map(obj => headers.map(h => {
+    const v = obj[h] !== undefined && obj[h] !== null ? obj[h] : "";
+    if ((isTextCodeHeader_(h) || h === "tahun") && v !== "") return String(v);
+    return v;
+  }));
+
+  const finalRows = keptOtherYears.concat(incomingRows).concat(keptProtectedSameYear);
+
+  // Bersihkan seluruh baris data lama (mulai baris 2) lalu tulis sekaligus dalam 1x setValues
+  if (lastRow > 1) {
+    sheet.getRange(2, 1, lastRow - 1, headers.length).clearContent();
+  }
+
+  if (finalRows.length > 0) {
+    headers.forEach((h, cIdx) => {
+      if (isTextCodeHeader_(h) || h === "tahun") {
+        sheet.getRange(2, cIdx + 1, finalRows.length, 1).setNumberFormat("@");
+      }
+    });
+    sheet.getRange(2, 1, finalRows.length, headers.length).setValues(finalRows);
+  }
+
+  return {
+    writtenCount: incomingRows.length + keptProtectedSameYear.length,
+    protectedPreservedCount: keptProtectedSameYear.length
+  };
+}
+
+/**
+ * Import Excel Simpel 2-Sheet (Sumber Dana + Kegiatan) untuk 1 Tahun Anggaran secara 1x Batch.
+ * - TIDAK menyentuh sheet transaksi (anggaran_masuk, belanja, penyesuaian, arus_kas).
+ * - TIDAK menyentuh tahun anggaran lain.
+ * - Secara otomatis melindungi kegiatan yang sudah memiliki SPP agar tidak terputus.
+ */
+function importSimpleExcelYear(targetYear, payloadObj, adminUsername, adminPassword) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+    verifyAdmin(adminUsername, adminPassword);
+
+    const cleanYear = String(targetYear || "").trim();
+    if (!/^\d{4}$/.test(cleanYear)) {
+      throw new Error("Tahun Anggaran target tidak valid.");
+    }
+
+    const ss = getSpreadsheet();
+    const reg = ensureTahunRegistry(ss);
+    const meta = reg.years.find(y => String(y.tahun) === cleanYear);
+    if (!meta) {
+      throw new Error("Tahun Anggaran " + cleanYear + " belum terdaftar di database.");
+    }
+    if (String(meta.locked).toLowerCase() === "true") {
+      throw new Error("Tahun Anggaran " + cleanYear + " sedang dikunci. Buka kunci terlebih dahulu sebelum Import Excel.");
+    }
+
+    const data = payloadObj || {};
+    const sumberListIn = Array.isArray(data.sumberDana) ? data.sumberDana : [];
+    const kegiatanListIn = Array.isArray(data.kegiatan) ? data.kegiatan : [];
+    const newPelaksanaIn = Array.isArray(data.newPelaksana) ? data.newPelaksana : [];
+
+    if (sumberListIn.length === 0 && kegiatanListIn.length === 0) {
+      throw new Error("File Excel tidak memiliki baris Sumber Dana maupun Kegiatan untuk di-import.");
+    }
+
+    // 1. Daftarkan Pelaksana (PKA) baru secara otomatis bila ada nama PKA baru di Excel
+    let addedPkaCount = 0;
+    if (newPelaksanaIn.length > 0) {
+      const pkaSheet = ss.getSheetByName("pelaksana") || ss.insertSheet("pelaksana");
+      if (pkaSheet.getLastRow() === 0) {
+        pkaSheet.getRange(1, 1, 1, 3).setValues([["id", "nama", "jabatan"]]);
+      }
+      const existingPkas = getSheetData(pkaSheet);
+      const existingIds = {};
+      const existingNames = {};
+      existingPkas.forEach(p => {
+        if (p.id) existingIds[String(p.id).trim()] = true;
+        if (p.nama) existingNames[String(p.nama).trim().toLowerCase()] = true;
+      });
+      const toInsertPka = newPelaksanaIn.filter(p => {
+        const nm = String(p.nama || "").trim().toLowerCase();
+        const pid = String(p.id || "").trim();
+        if (!nm || !pid || existingIds[pid] || existingNames[nm]) return false;
+        existingIds[pid] = true;
+        existingNames[nm] = true;
+        return true;
+      });
+      if (toInsertPka.length > 0) {
+        addRowsBatch_(pkaSheet, toInsertPka);
+        addedPkaCount = toInsertPka.length;
+      }
+    }
+
+    // 2. Kumpulkan ID kegiatan yang sudah memiliki transaksi SPP / Penyesuaian di tahun target (wajib dilindungi)
+    const protectedKegIds = {};
+    const belanjaSheet = ss.getSheetByName("belanja");
+    if (belanjaSheet) {
+      filterRowsByYear_(getSheetData(belanjaSheet), cleanYear).forEach(b => {
+        if (b && b.kegiatanId) protectedKegIds[String(b.kegiatanId).trim()] = true;
+      });
+    }
+    const penySheet = ss.getSheetByName("penyesuaian");
+    if (penySheet) {
+      filterRowsByYear_(getSheetData(penySheet), cleanYear).forEach(p => {
+        if (p && p.kegiatanId && String(p.tipe || "").toLowerCase() === "potong") {
+          protectedKegIds[String(p.kegiatanId).trim()] = true;
+        }
+      });
+    }
+
+    // 3. Batch Replace Sumber Dana khusus tahun target (bila ada di Excel)
+    let sumberWritten = 0;
+    if (sumberListIn.length > 0) {
+      const sumberSheet = ss.getSheetByName("sumber_dana") || ss.insertSheet("sumber_dana");
+      const cleanSumbers = sumberListIn.map(s => ({
+        code: String(s.code || "").trim(),
+        nama: String(s.nama || s.code || "").trim(),
+        kodeRekening: String(s.kodeRekening || "04.02.01").trim(),
+        paguTarget: Number(s.paguTarget || 0),
+        warna: String(s.warna || "emerald").trim(),
+        tahun: cleanYear
+      })).filter(s => s.code !== "");
+
+      const resS = replaceYearRowsBatch_(
+        sumberSheet,
+        ANNUAL_SHEET_HEADERS.sumber_dana,
+        cleanYear,
+        cleanSumbers,
+        null
+      );
+      sumberWritten = resS.writtenCount;
+    }
+
+    // 4. Batch Replace Kegiatan khusus tahun target (dengan proteksi otomatis kegiatan yang sudah ada SPP)
+    let kegWritten = 0;
+    let protectedPreserved = 0;
+    if (kegiatanListIn.length > 0) {
+      const kegSheet = ss.getSheetByName("kegiatan") || ss.insertSheet("kegiatan");
+      const incomingIdSet = {};
+      const cleanKegs = kegiatanListIn.map((k, idx) => {
+        const kid = String(k.id || ("keg-" + cleanYear + String(idx + 1).padStart(4, "0"))).trim();
+        incomingIdSet[kid] = true;
+        return {
+          id: kid,
+          code: String(k.code || "").trim(),
+          nama: String(k.nama || "").trim(),
+          bidangId: String(k.bidangId || "bid-1").trim(),
+          sumberCode: String(k.sumberCode || "").trim(),
+          kodeRekeningId: String(k.kodeRekeningId || "").trim(),
+          pagu: Number(k.pagu || 0),
+          pelaksanaId: String(k.pelaksanaId || "").trim(),
+          bulanMulai: String(k.bulanMulai || "").trim().toLowerCase(),
+          bulanSelesai: String(k.bulanSelesai || "").trim().toLowerCase(),
+          tahun: cleanYear
+        };
+      }).filter(k => k.nama !== "");
+
+      const resK = replaceYearRowsBatch_(
+        kegSheet,
+        ANNUAL_SHEET_HEADERS.kegiatan,
+        cleanYear,
+        cleanKegs,
+        (rawRow, headers) => {
+          const idIdx = headers.indexOf("id");
+          const oldId = idIdx !== -1 ? String(rawRow[idIdx] || "").trim() : "";
+          return Boolean(oldId && protectedKegIds[oldId] && !incomingIdSet[oldId]);
+        }
+      );
+      kegWritten = resK.writtenCount;
+      protectedPreserved = resK.protectedPreservedCount;
+    }
+
+    SpreadsheetApp.flush();
+    clearAllFiscalCaches(reg.years);
+
+    let initialData = null;
+    try {
+      initialData = getSiskeudesData(cleanYear, false);
+    } catch (e) {}
+
+    let msg = "Import Excel TA " + cleanYear + " berhasil! (" + sumberWritten + " Sumber Dana, " + kegWritten + " Kegiatan";
+    if (addedPkaCount > 0) msg += ", +" + addedPkaCount + " PKA baru";
+    if (protectedPreserved > 0) msg += ", " + protectedPreserved + " kegiatan ber-SPP dipertahankan aman";
+    msg += ").";
+
+    return {
+      status: "success",
+      tahun: cleanYear,
+      sumber_count: sumberWritten,
+      kegiatan_count: kegWritten,
+      new_pka_count: addedPkaCount,
+      protected_preserved_count: protectedPreserved,
+      initial_data: initialData,
+      message: msg
     };
   } catch (error) {
     return { status: "error", message: error.toString() };

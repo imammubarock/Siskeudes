@@ -43,6 +43,7 @@ import {
 
 // Code-splitting (Lazy Load) untuk tab non-dashboard & komponen berat agar bundle awal ringan
 import BookYearTransition from './components/BookYearTransition';
+const ExcelSyncModal = lazy(() => import('./components/ExcelSyncModal'));
 const ReferensiTab = lazy(() => import('./tabs/ReferensiTab'));
 const KasMasukTab = lazy(() => import('./tabs/KasMasukTab'));
 const KegiatanTab = lazy(() => import('./tabs/KegiatanTab'));
@@ -133,6 +134,8 @@ function App() {
   ]);
   const [isViewedYearLocked, setIsViewedYearLocked] = useState(false);
   const [showTahunModal, setShowTahunModal] = useState(false);
+  const [showExcelSyncModal, setShowExcelSyncModal] = useState(false);
+  const [isImportingExcel, setIsImportingExcel] = useState(false);
   const [newYearInput, setNewYearInput] = useState('2027');
   const [newYearOptions, setNewYearOptions] = useState({
     carryOverSilpa: true,
@@ -936,6 +939,63 @@ function App() {
       triggerNotification(`Menampilkan Arsip TA ${clean} (Mode Baca). Website Desa tetap menampilkan TA ${activeYear}.`);
     } else {
       triggerNotification(`Menampilkan Tahun Aktif TA ${clean}.`);
+    }
+  };
+
+  const handleConfirmExcelImport = (payload) => {
+    if (!canEdit) {
+      triggerNotification("Akses Admin pada tahun aktif yang tidak dikunci diperlukan untuk Import Excel!", "error");
+      return;
+    }
+    const targetYr = String(selectedYear || activeYear || '2026').trim();
+    setIsImportingExcel(true);
+    const handled = runBackendFunction(
+      "importSimpleExcelYear",
+      [targetYr, payload, adminUsername, adminPassword],
+      (response) => {
+        setIsImportingExcel(false);
+        if (response && response.status === "success") {
+          clearFrontendYearCaches();
+          setShowExcelSyncModal(false);
+          triggerNotification(response.message || `Import Excel TA ${targetYr} berhasil!`);
+          if (response.initial_data && response.initial_data.status === "success") {
+            try {
+              const wrapped = JSON.stringify({ __cachedAt: Date.now(), data: response.initial_data });
+              localStorage.setItem(`siskeudes_main_cache_${targetYr}`, wrapped);
+              if (String(targetYr) === String(activeYear)) {
+                localStorage.setItem('siskeudes_main_cache_active', wrapped);
+              }
+            } catch (e) {}
+            applyMainData(response.initial_data);
+          } else {
+            loadAllDataFromSheets(true, targetYr, `Menyinkronkan data TA ${targetYr}...`);
+          }
+        } else {
+          triggerNotification(response ? response.message : "Gagal meng-import data Excel.", "error");
+        }
+      },
+      (err) => {
+        setIsImportingExcel(false);
+        triggerNotification("Gagal Import Excel: " + err.message, "error");
+      }
+    );
+
+    if (!handled) {
+      // Fallback Simulasi Lokal
+      setTimeout(() => {
+        if (Array.isArray(payload.newPelaksana) && payload.newPelaksana.length > 0) {
+          setPelaksanaList((prev) => [...prev, ...payload.newPelaksana]);
+        }
+        if (Array.isArray(payload.sumberDana) && payload.sumberDana.length > 0) {
+          setSumberDanaList(payload.sumberDana);
+        }
+        if (Array.isArray(payload.kegiatan) && payload.kegiatan.length > 0) {
+          setKegiatanList(payload.kegiatan);
+        }
+        setIsImportingExcel(false);
+        setShowExcelSyncModal(false);
+        triggerNotification(`Simulasi: Import Excel TA ${targetYr} berhasil diterapkan!`);
+      }, 600);
     }
   };
 
@@ -3556,6 +3616,7 @@ function App() {
             mergedSubBidangs={mergedSiskeudesParams.subBidangs}
             mergedSubBidangMap={mergedSiskeudesParams.subBidangMap}
             mergedKegiatanMap={mergedSiskeudesParams.kegiatanMap}
+            onOpenExcelSync={() => setShowExcelSyncModal(true)}
             onOpenParameterCatalog={() => {
               setRefSubTab('parameter_siskeudes');
               setActiveTab('referensi');
@@ -3909,6 +3970,26 @@ function App() {
         silpaCarryOverPlan={silpaCarryOverPlan}
         formatRupiah={formatRupiah}
       />
+
+      {showExcelSyncModal && (
+        <Suspense fallback={null}>
+          <ExcelSyncModal
+            show={showExcelSyncModal}
+            onClose={() => !isImportingExcel && setShowExcelSyncModal(false)}
+            canEdit={canEdit}
+            selectedYear={selectedYear}
+            profilDesa={profilDesa}
+            sumberDanaList={sumberDanaList}
+            bidangList={bidangList}
+            kodeRekeningList={kodeRekeningList}
+            pelaksanaList={pelaksanaList}
+            kegiatanList={kegiatanList}
+            realisasiKegiatanMap={realisasiKegiatanMap}
+            onConfirmImport={handleConfirmExcelImport}
+            isImporting={isImportingExcel}
+          />
+        </Suspense>
+      )}
 
       {bookTransition.show && (
         <BookYearTransition

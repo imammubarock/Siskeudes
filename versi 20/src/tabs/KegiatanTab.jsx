@@ -39,6 +39,7 @@ export const KegiatanTab = React.memo(({
   handleDeleteKegiatan,
   realisasiKegiatanMap,
   onOpenParameterCatalog,
+  onOpenExcelSync,
   mergedSubBidangs = SISKEUDES_SUB_BIDANG,
   mergedSubBidangMap = null,
   mergedKegiatanMap = null
@@ -144,6 +145,15 @@ export const KegiatanTab = React.memo(({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            {onOpenExcelSync && (
+              <button
+                type="button"
+                onClick={onOpenExcelSync}
+                className="flex-1 md:flex-none justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs px-3.5 py-2.5 rounded-xl flex items-center space-x-1.5 transition-colors"
+              >
+                <span>📊</span> <span>Excel (Export/Import)</span>
+              </button>
+            )}
             {onOpenParameterCatalog && (
               <button
                 type="button"
