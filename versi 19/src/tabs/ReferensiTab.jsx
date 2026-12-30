@@ -6,8 +6,6 @@ import {
   SISKEUDES_BIDANG,
   SISKEUDES_SUB_BIDANG,
   SISKEUDES_KEGIATAN_PARAMS,
-  SISKEUDES_CODE_GUIDE,
-  SISKEUDES_REKENING_GUIDE,
   normalizeSiskeudesCode
 } from '../data/siskeudesParameters';
 
@@ -43,7 +41,6 @@ export const ReferensiTab = React.memo(({
   const [paramBidangFilter, setParamBidangFilter] = useState('');
   const [paramSubFilter, setParamSubFilter] = useState('');
   const [paramOnlyUsed, setParamOnlyUsed] = useState(false);
-  const [showCodeGuide, setShowCodeGuide] = useState(false);
 
   // Set kode kegiatan yang sudah dipakai pada APBDes aktif
   const usedKegiatanCodes = useMemo(() => {
@@ -456,51 +453,8 @@ export const ReferensiTab = React.memo(({
                 <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700">
                   ✓ {usedKegiatanCodes.size} Aktif di APBDes
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowCodeGuide((v) => !v)}
-                  className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 transition-colors"
-                >
-                  📘 {showCodeGuide ? 'Tutup Petunjuk Kode' : 'Petunjuk Penempatan Kode'}
-                </button>
               </div>
             </div>
-
-            {/* PETUNJUK PENEMPATAN KODE STANDAR SISKEUDES (BIDANG 01-05 & REKENING 5.1-5.4) */}
-            {showCodeGuide && (
-              <div className="rounded-2xl border border-amber-200 bg-amber-50/55 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-xs font-black text-slate-800 uppercase tracking-wide">
-                    📘 Petunjuk Penempatan Kode Standar Siskeudes
-                  </h4>
-                  <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
-                    Format: BB.SS.KK (90–99 = Kewenangan Lokal Kab. Banyuwangi)
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {SISKEUDES_CODE_GUIDE.map((g) => (
-                    <div key={g.kode} className="bg-white rounded-xl border border-slate-200/90 p-3 space-y-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[10.5px] font-black text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">{g.kode}</span>
-                        <p className="text-[11px] font-extrabold text-slate-800 leading-tight">{g.judul}</p>
-                      </div>
-                      <p className="text-[10.5px] text-slate-600 leading-relaxed">{g.ringkasan}</p>
-                      <p className="text-[10px] font-bold text-emerald-700 pt-1 border-t border-slate-100">{g.rekening}</p>
-                    </div>
-                  ))}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2 border-t border-amber-200/70">
-                  {SISKEUDES_REKENING_GUIDE.map((r) => (
-                    <div key={r.prefix} className="bg-white/90 rounded-xl border border-slate-200/80 p-2.5 space-y-0.5">
-                      <p className="text-[11px] font-black text-slate-800">
-                        <span className="font-mono text-emerald-700">{r.prefix}</span> · {r.nama}
-                      </p>
-                      <p className="text-[10px] text-slate-500 leading-snug">{r.contoh}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
 
             {/* Filter & Pencarian Parameter */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">

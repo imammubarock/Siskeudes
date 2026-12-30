@@ -8,9 +8,7 @@ import {
   extractBidangCode,
   extractSubBidangCode,
   getSubBidangInfo,
-  getParamKegiatanInfo,
-  auditKegiatanList,
-  suggestSiskeudesCodes
+  getParamKegiatanInfo
 } from '../data/siskeudesParameters';
 
 export const KegiatanTab = React.memo(({
@@ -19,7 +17,6 @@ export const KegiatanTab = React.memo(({
   sumberDanaList,
   kodeRekeningList,
   pelaksanaList,
-  allKegiatanList = [],
   filteredKegiatanList = [],
   paginatedKegiatanList,
   currentPageKegiatan,
@@ -41,34 +38,9 @@ export const KegiatanTab = React.memo(({
   setShowKegiatanModal,
   handleDeleteKegiatan,
   realisasiKegiatanMap,
-  onOpenParameterCatalog,
-  onApplyCodeSuggestion,
-  onApplyAllCodeSuggestions
+  onOpenParameterCatalog
 }) => {
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'hierarchy'
-  const [showAuditPanel, setShowAuditPanel] = useState(false);
-  const [auditFilter, setAuditFilter] = useState('attention'); // 'attention' | 'all'
-  const [selectedOverrides, setSelectedOverrides] = useState({});
-
-  const auditReport = useMemo(() => {
-    const base = allKegiatanList.length > 0 ? allKegiatanList : filteredKegiatanList;
-    return auditKegiatanList(base, bidangList);
-  }, [allKegiatanList, filteredKegiatanList, bidangList]);
-
-  const auditItemsVisible = useMemo(() => {
-    if (auditFilter === 'all') return auditReport.items;
-    return auditReport.items.filter((it) => it.status !== 'OK');
-  }, [auditReport, auditFilter]);
-
-  const getChosenSuggestion = (item) => {
-    const overrideCode = selectedOverrides[item.kegiatan.id];
-    if (overrideCode) {
-      const allOpts = [item.recommended, ...(item.alternatives || [])].filter(Boolean);
-      const found = allOpts.find((o) => o.code === overrideCode);
-      if (found) return found;
-    }
-    return item.recommended;
-  };
 
   const availableSubBidangs = useMemo(() => {
     if (!filterBidang) return SISKEUDES_SUB_BIDANG;
@@ -169,34 +141,13 @@ export const KegiatanTab = React.memo(({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-            <button
-              type="button"
-              onClick={() => setShowAuditPanel((v) => !v)}
-              className={`flex-1 md:flex-none justify-center font-bold text-xs px-3.5 py-2.5 rounded-xl flex items-center space-x-1.5 border transition-colors ${
-                showAuditPanel
-                  ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
-                  : auditReport.needsAttentionCount > 0
-                  ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
-                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
-              }`}
-            >
-              <span>💡</span>
-              <span>Usulan Kode</span>
-              {auditReport.needsAttentionCount > 0 ? (
-                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${showAuditPanel ? 'bg-white text-amber-700' : 'bg-amber-500 text-white'}`}>
-                  {auditReport.needsAttentionCount}
-                </span>
-              ) : (
-                <span className="text-[10px] font-black">✓</span>
-              )}
-            </button>
             {onOpenParameterCatalog && (
               <button
                 type="button"
                 onClick={onOpenParameterCatalog}
                 className="flex-1 md:flex-none justify-center bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs px-3.5 py-2.5 rounded-xl flex items-center space-x-1.5 transition-colors"
               >
-                <span>📚</span> <span>Parameter</span>
+                <span>📚</span> <span>Parameter Siskeudes</span>
               </button>
             )}
             {isAdmin && (
@@ -223,185 +174,6 @@ export const KegiatanTab = React.memo(({
             )}
           </div>
         </div>
-
-        {/* PANEL AUDIT & USULAN KODE STANDAR SISKEUDES */}
-        {showAuditPanel && (
-          <div className="rounded-2xl border border-amber-200/90 bg-amber-50/45 p-3.5 md:p-4 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div>
-                <h3 className="text-xs md:text-sm font-black text-slate-800 flex items-center gap-1.5">
-                  <span>💡</span>
-                  <span>Usulan &amp; Audit Kesesuaian Kode Standar Siskeudes</span>
-                </h3>
-                <p className="text-[11px] text-slate-600 mt-0.5">
-                  Memeriksa apakah setiap kegiatan sudah memiliki Kode (`XX.XX.XX`) dan Bidang (`01`–`05`) sesuai tempatnya di Siskeudes Banyuwangi.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold shrink-0">
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800">
-                  ✓ {auditReport.sesuaiCount} Sesuai
-                </span>
-                <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800">
-                  ⚠️ {auditReport.salahBidangCount} Salah Bidang
-                </span>
-                <span className="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700">
-                  💡 {auditReport.perluUsulanCount} Perlu Kode
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-amber-200/70">
-              <div className="inline-flex rounded-xl bg-white border border-amber-200 p-0.5 text-[11px] font-bold">
-                <button
-                  type="button"
-                  onClick={() => setAuditFilter('attention')}
-                  className={`px-2.5 py-1 rounded-lg ${auditFilter === 'attention' ? 'bg-amber-600 text-white' : 'text-slate-600'}`}
-                >
-                  Perlu Perhatian ({auditReport.needsAttentionCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAuditFilter('all')}
-                  className={`px-2.5 py-1 rounded-lg ${auditFilter === 'all' ? 'bg-amber-600 text-white' : 'text-slate-600'}`}
-                >
-                  Semua ({auditReport.items.length})
-                </button>
-              </div>
-
-              {isAdmin && onApplyAllCodeSuggestions && auditReport.needsAttentionCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const batch = auditReport.items
-                      .filter((it) => it.status !== 'OK')
-                      .map((it) => ({ kegiatan: it.kegiatan, param: getChosenSuggestion(it) }))
-                      .filter((pair) => Boolean(pair.param));
-                    if (batch.length > 0) onApplyAllCodeSuggestions(batch);
-                  }}
-                  className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] px-3 py-1.5 rounded-xl shadow-xs transition-colors"
-                >
-                  ✨ Terapkan Semua Usulan ({auditReport.items.filter((it) => it.status !== 'OK' && getChosenSuggestion(it)).length})
-                </button>
-              )}
-            </div>
-
-            {auditItemsVisible.length === 0 ? (
-              <div className="bg-white rounded-xl border border-emerald-200 p-4 text-center text-xs font-bold text-emerald-700">
-                🎉 Semua kegiatan APBDes sudah memiliki kode &amp; penempatan Bidang sesuai standar Siskeudes Banyuwangi!
-              </div>
-            ) : (
-              <div className="max-h-96 overflow-y-auto space-y-2 pr-0.5">
-                {auditItemsVisible.map((item) => {
-                  const chosen = getChosenSuggestion(item);
-                  const allOpts = [item.recommended, ...(item.alternatives || [])].filter(Boolean);
-                  return (
-                    <div
-                      key={`aud-${item.kegiatan.id}`}
-                      className={`rounded-xl border p-3 bg-white flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 ${
-                        item.status === 'OK'
-                          ? 'border-emerald-200/80'
-                          : item.status === 'BIDANG_MISMATCH'
-                          ? 'border-amber-300'
-                          : 'border-rose-200'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-[10.5px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                            Saat ini: {item.kegiatan.code || '(kosong)'}
-                          </span>
-                          {item.currentBidangCode && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
-                              Bidang {item.currentBidangCode}
-                            </span>
-                          )}
-                          <span
-                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                              item.status === 'OK'
-                                ? 'bg-emerald-100 text-emerald-700'
-                                : item.status === 'BIDANG_MISMATCH'
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-rose-100 text-rose-700'
-                            }`}
-                          >
-                            {item.status === 'OK' ? '✓ Sesuai Standar' : item.status === 'BIDANG_MISMATCH' ? '⚠️ Salah Bidang' : '💡 Perlu Kode Standar'}
-                          </span>
-                        </div>
-                        <p className="text-xs font-extrabold text-slate-800 leading-snug">{item.kegiatan.nama}</p>
-
-                        {chosen ? (
-                          <div className="rounded-lg bg-blue-50/70 border border-blue-200/70 px-2.5 py-1.5 space-y-1">
-                            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
-                              <span className="font-black text-blue-800">Usulan:</span>
-                              <span className="font-mono font-black text-blue-700 bg-white px-1.5 py-0.2 rounded border border-blue-200">
-                                {chosen.code}
-                              </span>
-                              <span className="font-bold text-slate-700">Bidang {chosen.bidangCode}</span>
-                              <span className="text-emerald-700 font-bold">· {chosen.rekeningHint?.label}</span>
-                              {item.status !== 'OK' && (
-                                <span className="text-[9.5px] font-bold text-blue-700 bg-blue-100 px-1.5 py-0.2 rounded-full">
-                                  Cocok {chosen.confidence}%
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[10.5px] font-semibold text-slate-700 leading-snug">
-                              {chosen.nama} <span className="text-slate-400">({chosen.subBidangCode} · {chosen.subBidangNama})</span>
-                            </p>
-                            {allOpts.length > 1 && item.status !== 'OK' && (
-                              <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                                <span className="text-[9.5px] text-slate-500 font-semibold">Alternatif:</span>
-                                {allOpts.map((opt) => (
-                                  <button
-                                    key={opt.code}
-                                    type="button"
-                                    onClick={() => setSelectedOverrides((prev) => ({ ...prev, [item.kegiatan.id]: opt.code }))}
-                                    className={`font-mono text-[9.5px] font-bold px-1.5 py-0.5 rounded border transition-colors ${
-                                      chosen.code === opt.code
-                                        ? 'bg-blue-600 text-white border-blue-600'
-                                        : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
-                                    }`}
-                                    title={opt.nama}
-                                  >
-                                    {opt.code}
-                                  </button>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <p className="text-[10.5px] text-slate-500 italic">
-                            Belum ada kecocokan otomatis — klik Edit untuk memilih manual dari 252 Parameter Siskeudes.
-                          </p>
-                        )}
-                      </div>
-
-                      {isAdmin && item.status !== 'OK' && (
-                        <div className="flex items-center gap-1.5 shrink-0 self-end lg:self-center">
-                          {chosen && onApplyCodeSuggestion && (
-                            <button
-                              type="button"
-                              onClick={() => onApplyCodeSuggestion(item.kegiatan, chosen)}
-                              className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10.5px] px-3 py-1.5 rounded-lg transition-colors"
-                            >
-                              ✓ Terapkan {chosen.code}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(item.kegiatan)}
-                            className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10.5px] px-2.5 py-1.5 rounded-lg"
-                          >
-                            Edit Manual
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
 
         {/* FORM FILTER KEGIATAN (TERINTEGRASI BIDANG & SUB BIDANG SISKEUDES) */}
         <div className="bg-slate-50 p-3.5 md:p-4 rounded-2xl border border-slate-200 shadow-inner space-y-3 text-xs">
@@ -653,7 +425,6 @@ export const KegiatanTab = React.memo(({
                   const pkaName = pelaksanaList.find(p => p.id === keg.pelaksanaId)?.nama || 'Internal';
                   const subInfo = getSubBidangInfo(keg.code);
                   const isStdParam = Boolean(getParamKegiatanInfo(keg.code));
-                  const inlineHint = !isStdParam ? suggestSiskeudesCodes(keg.nama, keg.code, 1)[0] : null;
 
                   return (
                     <div key={`m-${keg.id}`} className="bg-slate-50/70 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
@@ -663,20 +434,11 @@ export const KegiatanTab = React.memo(({
                             {keg.sumberCode}
                           </span>
                           <span className="font-mono text-[11px] font-bold text-slate-600">{keg.code}</span>
-                          {isStdParam ? (
+                          {isStdParam && (
                             <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
                               ✓ Siskeudes
                             </span>
-                          ) : inlineHint ? (
-                            <button
-                              type="button"
-                              onClick={() => isAdmin && onApplyCodeSuggestion ? onApplyCodeSuggestion(keg, inlineHint) : setShowAuditPanel(true)}
-                              className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-300"
-                              title={`Usulan kode Siskeudes: ${inlineHint.code} - ${inlineHint.nama}`}
-                            >
-                              💡 Usulan: {inlineHint.code}
-                            </button>
-                          ) : null}
+                          )}
                           {keg.bulanMulai && keg.bulanSelesai && (
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
                               {formatBulanName(keg.bulanMulai).substring(0, 3)}–{formatBulanName(keg.bulanSelesai).substring(0, 3)}
@@ -766,7 +528,6 @@ export const KegiatanTab = React.memo(({
                       const pkaName = pelaksanaList.find(p => p.id === keg.pelaksanaId)?.nama || 'Internal';
                       const subInfo = getSubBidangInfo(keg.code);
                       const isStdParam = Boolean(getParamKegiatanInfo(keg.code));
-                      const inlineHint = !isStdParam ? suggestSiskeudesCodes(keg.nama, keg.code, 1)[0] : null;
 
                       return (
                         <tr key={keg.id} className="hover:bg-slate-50/55 transition-colors duration-150 border-b border-slate-100">
@@ -775,20 +536,11 @@ export const KegiatanTab = React.memo(({
                           </td>
                           <td className="p-3 font-mono font-bold text-slate-600">
                             <div>{keg.code}</div>
-                            {isStdParam ? (
+                            {isStdParam && (
                               <span className="inline-block mt-0.5 text-[9px] font-sans font-bold px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200/80">
                                 ✓ Siskeudes
                               </span>
-                            ) : inlineHint ? (
-                              <button
-                                type="button"
-                                onClick={() => isAdmin && onApplyCodeSuggestion ? onApplyCodeSuggestion(keg, inlineHint) : setShowAuditPanel(true)}
-                                className="inline-block mt-0.5 text-[9px] font-sans font-bold px-1.5 py-0.2 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 transition-colors"
-                                title={`Klik untuk menerapkan usulan kode: ${inlineHint.code} (${inlineHint.nama})`}
-                              >
-                                💡 {inlineHint.code}
-                              </button>
-                            ) : null}
+                            )}
                           </td>
                           <td className="p-3 space-y-1">
                             {subInfo && (

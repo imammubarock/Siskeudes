@@ -6,9 +6,7 @@ import {
   normalizeSiskeudesCode,
   extractBidangCode,
   extractSubBidangCode,
-  getParamKegiatanInfo,
-  suggestSiskeudesCodes,
-  suggestRekeningKelompok
+  getParamKegiatanInfo
 } from '../data/siskeudesParameters';
 
 // 1. LOGIN ADMIN MODAL (ADAPTIF MENGIKUTI TEMA AKTIF: WARNA, GLASS, DARK MODE & BACKGROUND)
@@ -541,25 +539,19 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
     return matching.length > 0 ? matching : kodeRekeningList;
   }, [kodeRekeningList, newKegiatan.bidangId]);
 
-  const applySiskeudesParam = (param, keepCustomName = false) => {
+  const applySiskeudesParam = (param) => {
     if (!param) return;
     // Cari bidangId yang kodenya cocok (misal '01', '02', ...)
     const matchedBidang = bidangList.find(
       (b) => extractBidangCode(b.code) === param.bidangCode
     );
     const nextBidangId = matchedBidang ? matchedBidang.id : newKegiatan.bidangId;
-    // Cari rekening default yang cocok bidang & kelompok belanjanya (5.1/5.2/5.3/5.4) jika tersedia
+    // Cari rekening default yang cocok bidangnya jika rekening saat ini tidak sesuai bidang baru
     let nextRekId = newKegiatan.kodeRekeningId;
-    const rekHint = suggestRekeningKelompok(param.code, keepCustomName ? newKegiatan.nama : param.nama);
     if (matchedBidang) {
       const rekInBidang = kodeRekeningList.filter((r) => r.bidangId === matchedBidang.id);
-      if (rekInBidang.length > 0) {
-        const prefixMatch = rekInBidang.find((r) => String(r.code || '').trim().startsWith(rekHint.prefix));
-        if (prefixMatch) {
-          nextRekId = prefixMatch.id;
-        } else if (!rekInBidang.some((r) => r.id === nextRekId)) {
-          nextRekId = rekInBidang[0].id;
-        }
+      if (rekInBidang.length > 0 && !rekInBidang.some((r) => r.id === nextRekId)) {
+        nextRekId = rekInBidang[0].id;
       }
     }
     setSelectedSubBidang(param.subBidangCode);
@@ -568,34 +560,15 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
       bidangId: nextBidangId,
       kodeRekeningId: nextRekId,
       code: param.code,
-      nama: keepCustomName && String(newKegiatan.nama || '').trim() ? newKegiatan.nama : param.nama
+      nama: param.nama
     });
     setParamQuery('');
     setShowQuickResults(false);
   };
 
-  // Usulan kode otomatis berdasarkan nama kegiatan yang sedang diketik
-  const autoSuggestions = useMemo(() => {
-    if (!show) return [];
-    const namaTrim = String(newKegiatan.nama || '').trim();
-    if (namaTrim.length < 3) return [];
-    return suggestSiskeudesCodes(namaTrim, newKegiatan.code, 3);
-  }, [show, newKegiatan.nama, newKegiatan.code]);
-
-  const currentRekHint = useMemo(() => {
-    if (!newKegiatan.code && !newKegiatan.nama) return null;
-    return suggestRekeningKelompok(newKegiatan.code, newKegiatan.nama);
-  }, [newKegiatan.code, newKegiatan.nama]);
-
   if (!show) return null;
 
   const matchedParamInfo = getParamKegiatanInfo(newKegiatan.code);
-  const selectedBidangObj = bidangList.find((b) => b.id === newKegiatan.bidangId);
-  const selectedBidangCode = extractBidangCode(selectedBidangObj?.code);
-  const codeBidangPrefix = extractBidangCode(newKegiatan.code);
-  const hasBidangMismatch = Boolean(
-    matchedParamInfo && selectedBidangCode && codeBidangPrefix && selectedBidangCode !== codeBidangPrefix
-  );
 
   return (
     <div className="fixed inset-0 bg-slate-950/55 flex justify-center items-center z-50 p-4">
@@ -750,92 +723,10 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
               value={newKegiatan.nama}
               onChange={(e) => setNewKegiatan({ ...newKegiatan, nama: e.target.value })}
               className="w-full p-2.5 border rounded-xl text-xs font-semibold"
-              placeholder="Ketik nama kegiatan (misal: Siltap Kades, Posyandu, Jalan Rabat Dusun Krajan) — usulan kode Siskeudes muncul otomatis"
+              placeholder="Otomatis terisi dari parameter Siskeudes (dapat ditambah keterangan lokasi/dusun)"
               rows={2}
             />
           </div>
-
-          {/* PERINGATAN JIKA BIDANG TIDAK COCOK DENGAN KODE KEGIATAN */}
-          {hasBidangMismatch && (
-            <div className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-900">
-              <span>
-                ⚠️ Kode <strong className="font-mono">{newKegiatan.code}</strong> seharusnya berada di <strong>Bidang {codeBidangPrefix}</strong> (saat ini Bidang {selectedBidangCode}).
-              </span>
-              <button
-                type="button"
-                onClick={() => applySiskeudesParam(matchedParamInfo, true)}
-                className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] px-2.5 py-1 rounded-lg shrink-0"
-              >
-                Pindahkan ke Bidang {codeBidangPrefix}
-              </button>
-            </div>
-          )}
-
-          {/* PANEL USULAN & PETUNJUK KODE STANDAR SISKEUDES OTOMATIS */}
-          {autoSuggestions.length > 0 && (
-            <div className="rounded-2xl border border-emerald-200/90 bg-emerald-50/60 p-3 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800">
-                  💡 Usulan Kode Standar Siskeudes
-                </span>
-                {currentRekHint && (
-                  <span className="text-[9.5px] font-bold text-slate-600 bg-white border border-emerald-200 px-2 py-0.5 rounded-full">
-                    Petunjuk Rek: <strong className="text-emerald-700">{currentRekHint.label}</strong>
-                  </span>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                {autoSuggestions.map((sug) => {
-                  const isCurrentCode = normalizeSiskeudesCode(newKegiatan.code) === sug.code;
-                  return (
-                    <div
-                      key={`sug-${sug.code}`}
-                      className={`rounded-xl p-2 border bg-white/95 flex flex-col gap-1.5 ${
-                        isCurrentCode ? 'border-emerald-400 ring-1 ring-emerald-200' : 'border-slate-200/90'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-[10.5px] font-black text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">
-                              {sug.code}
-                            </span>
-                            <span className="text-[9.5px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
-                              Cocok {sug.confidence}%
-                            </span>
-                            <span className="text-[9.5px] font-semibold text-slate-500">
-                              Bidang {sug.bidangCode} · {sug.rekeningHint.prefix}
-                            </span>
-                          </div>
-                          <p className="text-[11px] font-bold text-slate-800 mt-0.5 leading-snug">{sug.nama}</p>
-                          <p className="text-[9.5px] text-slate-500 truncate">Sub Bidang: {sug.subBidangCode} · {sug.subBidangNama}</p>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-slate-100">
-                        <button
-                          type="button"
-                          onClick={() => applySiskeudesParam(sug, true)}
-                          className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors"
-                          title="Terapkan Kode & Bidang tanpa mengubah nama kegiatan khusus desa Anda"
-                        >
-                          {isCurrentCode ? '✓ Kode Aktif (Selaraskan Bidang)' : 'Pakai Kode & Bidang'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => applySiskeudesParam(sug, false)}
-                          className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
-                          title="Gunakan Kode, Bidang, dan Nama Resmi Siskeudes"
-                        >
-                          + Nama Resmi
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div>

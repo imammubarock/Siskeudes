@@ -1639,86 +1639,6 @@ function App() {
     setShowKegiatanModal(true);
   };
 
-  // Terapkan 1 Usulan Kode & Penempatan Bidang Standar Siskeudes pada kegiatan yang sudah ada
-  const handleApplyCodeSuggestion = (kegiatan, param) => {
-    if (!canEdit || !kegiatan || !param) return;
-    const matchedBidang = bidangList.find((b) => extractBidangCode(b.code) === param.bidangCode);
-    const nextBidangId = matchedBidang ? matchedBidang.id : kegiatan.bidangId;
-    const updatedPayload = {
-      ...kegiatan,
-      code: param.code,
-      bidangId: nextBidangId
-    };
-    openConfirmModal(
-      "Terapkan Usulan Kode Siskeudes?",
-      `Kegiatan:\n"${kegiatan.nama}"\n\n• Kode: ${kegiatan.code || '(kosong)'} → ${param.code}\n• Bidang: ${matchedBidang ? `${matchedBidang.code} - ${matchedBidang.nama}` : `Bidang ${param.bidangCode}`}\n\nNama kegiatan, pagu, sumber dana, dan seluruh data SPP tetap aman tidak berubah.`,
-      () => {
-        mutateData("edit", "kegiatan", updatedPayload, "id");
-      }
-    );
-  };
-
-  // Terapkan semua Usulan Kode Standar Siskeudes secara berurutan (aman untuk Google Sheets)
-  const handleApplyAllCodeSuggestions = (pairs = []) => {
-    if (!canEdit || !pairs.length) return;
-    const previewLines = pairs.slice(0, 8).map(
-      (p) => `• ${p.kegiatan.code || '(kosong)'} → ${p.param.code} (${String(p.kegiatan.nama || '').slice(0, 42)})`
-    );
-    if (pairs.length > 8) {
-      previewLines.push(`...dan ${pairs.length - 8} kegiatan lainnya.`);
-    }
-
-    openConfirmModal(
-      `Terapkan ${pairs.length} Usulan Kode Siskeudes?`,
-      `Kode & Bidang untuk ${pairs.length} kegiatan akan diselaraskan tanpa mengubah nama, pagu, sumber dana, maupun SPP:\n\n${previewLines.join('\n')}`,
-      async () => {
-        setIsLoading(true);
-        let updatedList = [...kegiatanList];
-        try {
-          for (let i = 0; i < pairs.length; i++) {
-            const { kegiatan, param } = pairs[i];
-            const matchedBidang = bidangList.find((b) => extractBidangCode(b.code) === param.bidangCode);
-            const nextPayload = {
-              ...kegiatan,
-              code: param.code,
-              bidangId: matchedBidang ? matchedBidang.id : kegiatan.bidangId
-            };
-            setLoadingMessage(`Menyelaraskan kode kegiatan (${i + 1}/${pairs.length}): ${param.code}...`);
-            await new Promise((resolve, reject) => {
-              const handled = runBackendFunction(
-                "writeSiskeudesData",
-                ["edit", "kegiatan", nextPayload, "id", "", adminUsername, adminPassword],
-                (res) => {
-                  if (res && res.status === "success") resolve(res);
-                  else reject(new Error(res?.message || "Gagal memperbarui kode kegiatan."));
-                },
-                (err) => reject(err)
-              );
-              if (!handled) {
-                setTimeout(() => resolve({ status: "success" }), 100);
-              }
-            });
-            updatedList = updatedList.map((k) => (k.id === kegiatan.id ? nextPayload : k));
-          }
-
-          setKegiatanList(updatedList);
-          try {
-            if (!isGasEnvironment) {
-              localStorage.setItem('s_kegiatan', JSON.stringify(updatedList));
-            }
-          } catch (e) { }
-          clearFrontendYearCaches();
-          setIsLoading(false);
-          triggerNotification(`Selesai! ${pairs.length} kegiatan telah disesuaikan dengan kode standar Siskeudes.`);
-          loadAllDataFromSheets(true, selectedYear, '', true);
-        } catch (err) {
-          setIsLoading(false);
-          triggerNotification(`Gagal menyelaraskan kode kegiatan: ${err.message}`, "error");
-        }
-      }
-    );
-  };
-
   const handleSaveRekening = (e) => {
     e.preventDefault();
     if (!newRekening.code || !newRekening.nama || !newRekening.bidangId) {
@@ -3229,7 +3149,6 @@ function App() {
             sumberDanaList={sumberDanaList}
             kodeRekeningList={kodeRekeningList}
             pelaksanaList={pelaksanaList}
-            allKegiatanList={kegiatanList}
             filteredKegiatanList={filteredKegiatanListForTab}
             paginatedKegiatanList={paginatedKegiatanList}
             currentPageKegiatan={currentPageKegiatan}
@@ -3255,8 +3174,6 @@ function App() {
               setRefSubTab('parameter_siskeudes');
               setActiveTab('referensi');
             }}
-            onApplyCodeSuggestion={handleApplyCodeSuggestion}
-            onApplyAllCodeSuggestions={handleApplyAllCodeSuggestions}
           />
         )}
 
