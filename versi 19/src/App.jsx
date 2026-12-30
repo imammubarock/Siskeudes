@@ -32,6 +32,11 @@ import AnimatedNumber from './components/AnimatedNumber';
 import BcaMobileHome from './components/BcaMobileHome';
 import BcaInfoSaldoModal from './components/BcaInfoSaldoModal';
 import DashboardTab from './tabs/DashboardTab';
+import {
+  SISKEUDES_BIDANG,
+  extractBidangCode,
+  extractSubBidangCode
+} from './data/siskeudesParameters';
 
 // Code-splitting (Lazy Load) untuk tab non-dashboard & komponen berat agar bundle awal ringan
 const FireYearTransition = lazy(() => import('./components/FireYearTransition'));
@@ -157,6 +162,8 @@ function App() {
   };
 
   // Filter Kegiatan & Pencarian / Paginasi
+  const [filterBidang, setFilterBidang] = useState('');
+  const [filterSubBidang, setFilterSubBidang] = useState('');
   const [filterSumber, setFilterSumber] = useState('');
   const [filterPelaksana, setFilterPelaksana] = useState('');
   const [filterNama, setFilterNama] = useState('');
@@ -1526,6 +1533,112 @@ function App() {
     );
   };
 
+  // Sinkronkan 5 Bidang Resmi Siskeudes Banyuwangi (01–05) tanpa memutus relasi kegiatan yang sudah ada
+  const handleSyncBidangSiskeudes = () => {
+    if (!canEdit) {
+      triggerNotification("Akses Admin pada Tahun Anggaran aktif diperlukan.", "error");
+      return;
+    }
+
+    const actions = [];
+    SISKEUDES_BIDANG.forEach((std) => {
+      const existing = bidangList.find((b) => extractBidangCode(b.code) === std.code);
+      if (!existing) {
+        actions.push({
+          type: 'add',
+          payload: { id: `bid-${std.code}`, code: std.code, nama: std.nama }
+        });
+      } else if (existing.code !== std.code || existing.nama !== std.nama) {
+        actions.push({
+          type: 'edit',
+          payload: { id: existing.id, code: std.code, nama: std.nama }
+        });
+      }
+    });
+
+    if (actions.length === 0) {
+      triggerNotification("Ke-5 Bidang (01–05) sudah sesuai persis dengan Parameter Resmi Siskeudes Banyuwangi!");
+      return;
+    }
+
+    const summary = actions
+      .map((a) => `${a.type === 'add' ? '+ Tambah' : '✎ Standarisasi'} ${a.payload.code} - ${a.payload.nama}`)
+      .join('\n');
+
+    openConfirmModal(
+      "Sinkronkan 5 Bidang Siskeudes?",
+      `Perubahan berikut akan diterapkan tanpa menghapus kegiatan yang sudah ada:\n\n${summary}`,
+      async () => {
+        setIsLoading(true);
+        let updatedBidang = [...bidangList];
+        try {
+          for (let i = 0; i < actions.length; i++) {
+            const act = actions[i];
+            setLoadingMessage(`Menyinkronkan Bidang Siskeudes (${i + 1}/${actions.length}): ${act.payload.code}...`);
+            await new Promise((resolve, reject) => {
+              const handled = runBackendFunction(
+                "writeSiskeudesData",
+                [act.type, "bidang", act.payload, "id", "", adminUsername, adminPassword],
+                (res) => {
+                  if (res && res.status === "success") resolve(res);
+                  else reject(new Error(res?.message || "Gagal menyimpan bidang."));
+                },
+                (err) => reject(err)
+              );
+              if (!handled) {
+                setTimeout(() => resolve({ status: "success" }), 120);
+              }
+            });
+
+            if (act.type === 'add') {
+              updatedBidang = [...updatedBidang, act.payload];
+            } else {
+              updatedBidang = updatedBidang.map((b) => (b.id === act.payload.id ? act.payload : b));
+            }
+          }
+
+          setBidangList(updatedBidang);
+          try {
+            if (!isGasEnvironment) {
+              localStorage.setItem('s_bidang', JSON.stringify(updatedBidang));
+            }
+          } catch (e) { }
+          clearFrontendYearCaches();
+          setIsLoading(false);
+          triggerNotification(`Selesai! ${actions.length} bidang telah disinkronkan ke standar Siskeudes Banyuwangi.`);
+          loadAllDataFromSheets(true, selectedYear, '', true);
+        } catch (err) {
+          setIsLoading(false);
+          triggerNotification(`Gagal sinkronisasi bidang: ${err.message}`, "error");
+        }
+      }
+    );
+  };
+
+  // Pakai langsung 1 Parameter Kegiatan Siskeudes dari Tab Referensi ke Modal Tambah Kegiatan
+  const handleUseParameterKegiatan = (param) => {
+    if (!param) return;
+    const matchedBidang = bidangList.find((b) => extractBidangCode(b.code) === param.bidangCode);
+    const targetBidangId = matchedBidang?.id || bidangList[0]?.id || '';
+    const rekInBidang = kodeRekeningList.filter((r) => r.bidangId === targetBidangId);
+    const targetRekId = rekInBidang[0]?.id || kodeRekeningList[0]?.id || '';
+
+    setNewKegiatan({
+      code: param.code,
+      nama: param.nama,
+      bidangId: targetBidangId,
+      sumberCode: sumberDanaList[0]?.code || '',
+      kodeRekeningId: targetRekId,
+      pagu: '',
+      pelaksanaId: pelaksanaList[0]?.id || '',
+      bulanMulai: '',
+      bulanSelesai: ''
+    });
+    setIsEditingKegiatan(null);
+    setActiveTab('kegiatan');
+    setShowKegiatanModal(true);
+  };
+
   const handleSaveRekening = (e) => {
     e.preventDefault();
     if (!newRekening.code || !newRekening.nama || !newRekening.bidangId) {
@@ -2247,13 +2360,27 @@ function App() {
 
   const filteredKegiatanListForTab = useMemo(() => {
     const qNama = deferredFilterNama.trim().toLowerCase();
+    const filterBidangObj = filterBidang ? bidangList.find(b => b.id === filterBidang) : null;
+    const filterBidangCode = filterBidangObj ? extractBidangCode(filterBidangObj.code) : '';
+
     return kegiatanList.filter(keg => {
+      const matchesBidang = !filterBidang
+        ? true
+        : (keg.bidangId === filterBidang || (filterBidangCode && extractBidangCode(keg.code) === filterBidangCode));
+      const matchesSubBidang = !filterSubBidang
+        ? true
+        : extractSubBidangCode(keg.code) === filterSubBidang;
       const matchesSumber = filterSumber ? keg.sumberCode === filterSumber : true;
       const matchesPelaksana = filterPelaksana ? keg.pelaksanaId === filterPelaksana : true;
-      const matchesNama = qNama ? keg.nama.toLowerCase().includes(qNama) : true;
-      return matchesSumber && matchesPelaksana && matchesNama;
+      const matchesNama = qNama
+        ? (
+          String(keg.nama || '').toLowerCase().includes(qNama) ||
+          String(keg.code || '').toLowerCase().includes(qNama)
+        )
+        : true;
+      return matchesBidang && matchesSubBidang && matchesSumber && matchesPelaksana && matchesNama;
     });
-  }, [kegiatanList, filterSumber, filterPelaksana, deferredFilterNama]);
+  }, [kegiatanList, bidangList, filterBidang, filterSubBidang, filterSumber, filterPelaksana, deferredFilterNama]);
 
   const paginatedKegiatanList = useMemo(() => {
     const startIndex = (currentPageKegiatan - 1) * ITEMS_PER_PAGE;
@@ -2978,6 +3105,7 @@ function App() {
             sumberDanaList={sumberDanaList}
             kodeRekeningList={kodeRekeningList}
             pelaksanaList={pelaksanaList}
+            kegiatanList={kegiatanList}
             setNewSumber={setNewSumber}
             setIsEditingSumber={setIsEditingSumber}
             setShowSumberDanaModal={setShowSumberDanaModal}
@@ -2994,6 +3122,8 @@ function App() {
             setIsEditingPelaksana={setIsEditingPelaksana}
             setShowPelaksanaModal={setShowPelaksanaModal}
             handleDeletePelaksana={handleDeletePelaksana}
+            onSyncBidangSiskeudes={handleSyncBidangSiskeudes}
+            onUseParameterKegiatan={handleUseParameterKegiatan}
           />
         )}
 
@@ -3019,11 +3149,16 @@ function App() {
             sumberDanaList={sumberDanaList}
             kodeRekeningList={kodeRekeningList}
             pelaksanaList={pelaksanaList}
+            filteredKegiatanList={filteredKegiatanListForTab}
             paginatedKegiatanList={paginatedKegiatanList}
             currentPageKegiatan={currentPageKegiatan}
             setCurrentPageKegiatan={setCurrentPageKegiatan}
             totalPagesKegiatan={totalPagesKegiatan}
             ITEMS_PER_PAGE={ITEMS_PER_PAGE}
+            filterBidang={filterBidang}
+            setFilterBidang={setFilterBidang}
+            filterSubBidang={filterSubBidang}
+            setFilterSubBidang={setFilterSubBidang}
             filterSumber={filterSumber}
             setFilterSumber={setFilterSumber}
             filterPelaksana={filterPelaksana}
@@ -3035,6 +3170,10 @@ function App() {
             setShowKegiatanModal={setShowKegiatanModal}
             handleDeleteKegiatan={handleDeleteKegiatan}
             realisasiKegiatanMap={realisasiKegiatanMap}
+            onOpenParameterCatalog={() => {
+              setRefSubTab('parameter_siskeudes');
+              setActiveTab('referensi');
+            }}
           />
         )}
 

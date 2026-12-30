@@ -1,5 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { ElegantDropdown } from './ElegantDropdown';
+import {
+  SISKEUDES_SUB_BIDANG,
+  SISKEUDES_KEGIATAN_PARAMS,
+  normalizeSiskeudesCode,
+  extractBidangCode,
+  extractSubBidangCode,
+  getParamKegiatanInfo
+} from '../data/siskeudesParameters';
 
 // 1. LOGIN ADMIN MODAL (ADAPTIF MENGIKUTI TEMA AKTIF: WARNA, GLASS, DARK MODE & BACKGROUND)
 export const LoginModal = ({ show, onClose, onSubmit, username, setUsername, password, setPassword, profilDesa = null }) => {
@@ -469,40 +477,210 @@ export const AnggaranMasukModal = ({ show, onClose, onSubmit, newAnggaranMasuk, 
   );
 };
 
-// 7. BUAT KEGIATAN BARU MODAL
+// 7. BUAT KEGIATAN BARU MODAL (TERINTEGRASI PARAMETER RESMI SISKEUDES: BIDANG -> SUB BIDANG -> KEGIATAN)
 export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegiatan, isEditing, bidangList, kodeRekeningList, pelaksanaList, sumberDanaList, BULAN_LIST }) => {
+  const [selectedSubBidang, setSelectedSubBidang] = useState('');
+  const [paramQuery, setParamQuery] = useState('');
+  const [showQuickResults, setShowQuickResults] = useState(false);
+
+  // Sinkronkan Sub Bidang otomatis saat modal dibuka / kode berubah
+  useEffect(() => {
+    if (!show) return;
+    setParamQuery('');
+    setShowQuickResults(false);
+    const derivedSub = extractSubBidangCode(newKegiatan.code);
+    if (derivedSub && SISKEUDES_SUB_BIDANG.some((sb) => sb.code === derivedSub)) {
+      setSelectedSubBidang(derivedSub);
+    } else {
+      const selectedBidangObj = bidangList.find((b) => b.id === newKegiatan.bidangId);
+      const bCode = extractBidangCode(selectedBidangObj?.code);
+      const firstSub = SISKEUDES_SUB_BIDANG.find((sb) => sb.bidangCode === bCode);
+      setSelectedSubBidang(firstSub ? firstSub.code : '');
+    }
+  }, [show, isEditing]);
+
+  // Kode Bidang aktif berdasarkan bidangId terpilih
+  const activeBidangCode = useMemo(() => {
+    const obj = bidangList.find((b) => b.id === newKegiatan.bidangId);
+    return extractBidangCode(obj?.code) || extractBidangCode(newKegiatan.code);
+  }, [bidangList, newKegiatan.bidangId, newKegiatan.code]);
+
+  // Sub Bidang sesuai Bidang aktif
+  const subBidangOptions = useMemo(() => {
+    if (!activeBidangCode) return SISKEUDES_SUB_BIDANG;
+    const filtered = SISKEUDES_SUB_BIDANG.filter((sb) => sb.bidangCode === activeBidangCode);
+    return filtered.length > 0 ? filtered : SISKEUDES_SUB_BIDANG;
+  }, [activeBidangCode]);
+
+  // Parameter Kegiatan sesuai Sub Bidang terpilih
+  const kegiatanParamOptions = useMemo(() => {
+    if (selectedSubBidang) {
+      return SISKEUDES_KEGIATAN_PARAMS.filter((k) => k.subBidangCode === selectedSubBidang);
+    }
+    if (activeBidangCode) {
+      return SISKEUDES_KEGIATAN_PARAMS.filter((k) => k.bidangCode === activeBidangCode);
+    }
+    return SISKEUDES_KEGIATAN_PARAMS;
+  }, [selectedSubBidang, activeBidangCode]);
+
+  // Pencarian cepat lintas 252 parameter Siskeudes
+  const quickSearchResults = useMemo(() => {
+    const q = paramQuery.trim().toLowerCase();
+    if (!q) return [];
+    return SISKEUDES_KEGIATAN_PARAMS.filter(
+      (k) => k.code.toLowerCase().includes(q) || k.nama.toLowerCase().includes(q)
+    ).slice(0, 12);
+  }, [paramQuery]);
+
+  // Rekening belanja difilter berdasarkan bidang terpilih (fallback tampil semua jika kosong)
+  const filteredRekeningOptions = useMemo(() => {
+    if (!newKegiatan.bidangId) return kodeRekeningList;
+    const matching = kodeRekeningList.filter((r) => r.bidangId === newKegiatan.bidangId);
+    return matching.length > 0 ? matching : kodeRekeningList;
+  }, [kodeRekeningList, newKegiatan.bidangId]);
+
+  const applySiskeudesParam = (param) => {
+    if (!param) return;
+    // Cari bidangId yang kodenya cocok (misal '01', '02', ...)
+    const matchedBidang = bidangList.find(
+      (b) => extractBidangCode(b.code) === param.bidangCode
+    );
+    const nextBidangId = matchedBidang ? matchedBidang.id : newKegiatan.bidangId;
+    // Cari rekening default yang cocok bidangnya jika rekening saat ini tidak sesuai bidang baru
+    let nextRekId = newKegiatan.kodeRekeningId;
+    if (matchedBidang) {
+      const rekInBidang = kodeRekeningList.filter((r) => r.bidangId === matchedBidang.id);
+      if (rekInBidang.length > 0 && !rekInBidang.some((r) => r.id === nextRekId)) {
+        nextRekId = rekInBidang[0].id;
+      }
+    }
+    setSelectedSubBidang(param.subBidangCode);
+    setNewKegiatan({
+      ...newKegiatan,
+      bidangId: nextBidangId,
+      kodeRekeningId: nextRekId,
+      code: param.code,
+      nama: param.nama
+    });
+    setParamQuery('');
+    setShowQuickResults(false);
+  };
+
   if (!show) return null;
+
+  const matchedParamInfo = getParamKegiatanInfo(newKegiatan.code);
+
   return (
     <div className="fixed inset-0 bg-slate-950/55 flex justify-center items-center z-50 p-4">
-      <div className="modal-surface animate-modal-in bg-white rounded-2xl md:rounded-3xl shadow-2xl max-w-md w-full max-h-[92vh] overflow-y-auto border border-slate-200">
+      <div className="modal-surface animate-modal-in bg-white rounded-2xl md:rounded-3xl shadow-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto border border-slate-200">
         <div className="theme-modal-header text-white p-4 sm:p-5 space-y-1">
           <h4 className="text-sm font-black uppercase tracking-wider">
             {isEditing ? "Edit Rencana Kegiatan" : "Buat Rencana Kegiatan Baru"}
           </h4>
-          <p className="text-[11px] text-slate-400 font-semibold">Rumuskan rencana alokasi pagu anggaran pembangunan desa secara rinci.</p>
+          <p className="text-[11px] text-white/80 font-semibold">
+            Pilih dari Parameter Resmi Siskeudes Banyuwangi (Bidang &rarr; Sub Bidang &rarr; Kegiatan) atau isi manual.
+          </p>
         </div>
         <form onSubmit={onSubmit} className="p-5 space-y-3 text-xs font-bold">
+          {/* PENCARIAN CEPAT 252 PARAMETER SISKEUDES */}
+          <div className="relative bg-blue-50/75 border border-blue-200/80 rounded-2xl p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[10px] font-black text-blue-800 uppercase tracking-wider">
+                🔍 Cari Cepat Parameter Siskeudes (252 Kegiatan)
+              </label>
+              {matchedParamInfo && (
+                <span className="text-[9.5px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                  ✓ Standar {matchedParamInfo.code}
+                </span>
+              )}
+            </div>
+            <input
+              type="text"
+              value={paramQuery}
+              onFocus={() => setShowQuickResults(true)}
+              onChange={(e) => {
+                setParamQuery(e.target.value);
+                setShowQuickResults(true);
+              }}
+              placeholder="Ketik kode/nama: misal 01.01, Siltap, Posyandu, Jalan, KDMP..."
+              className="w-full px-3 py-2 border border-blue-200 rounded-xl bg-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-400"
+            />
+            {showQuickResults && quickSearchResults.length > 0 && (
+              <div className="absolute left-3 right-3 top-[74px] z-50 bg-white border border-blue-200 rounded-xl shadow-xl max-h-52 overflow-y-auto divide-y divide-slate-100">
+                {quickSearchResults.map((p) => (
+                  <button
+                    key={p.code}
+                    type="button"
+                    onClick={() => applySiskeudesParam(p)}
+                    className="w-full text-left px-3 py-2 hover:bg-blue-50 transition-colors flex items-start gap-2"
+                  >
+                    <span className="font-mono text-[10.5px] font-black text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded shrink-0 mt-0.5">
+                      {p.code}
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-800 leading-snug">{p.nama}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {showQuickResults && paramQuery.trim() && quickSearchResults.length === 0 && (
+              <p className="text-[10.5px] text-slate-500 italic">Tidak ditemukan pada parameter standar — Anda tetap bisa mengisi manual di bawah.</p>
+            )}
+          </div>
+
+          {/* PEMILIH BERTINGKAT ALA SISKEUDES: BIDANG -> SUB BIDANG -> PARAMETER KEGIATAN */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Klasifikasi Bidang</label>
+              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">1. Klasifikasi Bidang</label>
               <select
                 value={newKegiatan.bidangId}
-                onChange={(e) => setNewKegiatan({ ...newKegiatan, bidangId: e.target.value })}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  const bObj = bidangList.find((b) => b.id === nextId);
+                  const bCode = extractBidangCode(bObj?.code);
+                  const firstSub = SISKEUDES_SUB_BIDANG.find((sb) => sb.bidangCode === bCode);
+                  setSelectedSubBidang(firstSub ? firstSub.code : '');
+                  const rekInBidang = kodeRekeningList.filter((r) => r.bidangId === nextId);
+                  setNewKegiatan({
+                    ...newKegiatan,
+                    bidangId: nextId,
+                    kodeRekeningId: rekInBidang.length > 0 ? rekInBidang[0].id : newKegiatan.kodeRekeningId
+                  });
+                }}
                 className="w-full p-2 border rounded-xl bg-white text-xs font-bold"
               >
                 {bidangList.map(b => <option key={b.id} value={b.id}>{b.code} - {b.nama}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Rekening Belanja Siskeudes</label>
+              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">2. Sub Bidang Siskeudes</label>
               <select
-                value={newKegiatan.kodeRekeningId}
-                onChange={(e) => setNewKegiatan({ ...newKegiatan, kodeRekeningId: e.target.value })}
+                value={selectedSubBidang}
+                onChange={(e) => setSelectedSubBidang(e.target.value)}
                 className="w-full p-2 border rounded-xl bg-white text-xs font-bold"
               >
-                {kodeRekeningList.map(r => <option key={r.id} value={r.id}>{r.code} - {r.nama}</option>)}
+                <option value="">-- Semua Sub Bidang --</option>
+                {subBidangOptions.map(sb => (
+                  <option key={sb.code} value={sb.code}>{sb.code} - {sb.nama}</option>
+                ))}
               </select>
             </div>
+          </div>
+
+          <div>
+            <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">3. Pilih Parameter Kegiatan Siskeudes (Otomatis Isi Kode &amp; Nama)</label>
+            <select
+              value={normalizeSiskeudesCode(newKegiatan.code)}
+              onChange={(e) => {
+                const chosen = SISKEUDES_KEGIATAN_PARAMS.find((k) => k.code === e.target.value);
+                if (chosen) applySiskeudesParam(chosen);
+              }}
+              className="w-full p-2 border border-blue-200 rounded-xl bg-blue-50/40 text-xs font-bold text-slate-800"
+            >
+              <option value="">-- Pilih dari Daftar Parameter Siskeudes ({kegiatanParamOptions.length}) --</option>
+              {kegiatanParamOptions.map((k) => (
+                <option key={k.code} value={k.code}>{k.code} - {k.nama}</option>
+              ))}
+            </select>
           </div>
 
           <div className="grid grid-cols-3 gap-2">
@@ -514,19 +692,26 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
                 autoComplete="off"
                 required
                 value={newKegiatan.code}
-                onChange={(e) => setNewKegiatan({ ...newKegiatan, code: e.target.value })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setNewKegiatan({ ...newKegiatan, code: val });
+                  const sub = extractSubBidangCode(val);
+                  if (sub && SISKEUDES_SUB_BIDANG.some((sb) => sb.code === sub)) {
+                    setSelectedSubBidang(sub);
+                  }
+                }}
                 className="w-full p-2 border rounded-xl text-xs font-mono font-bold"
                 placeholder="01.01.01"
               />
             </div>
             <div className="col-span-2">
-              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">PKA Pelaksana Teknis</label>
+              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Rekening Belanja Siskeudes</label>
               <select
-                value={newKegiatan.pelaksanaId}
-                onChange={(e) => setNewKegiatan({ ...newKegiatan, pelaksanaId: e.target.value })}
+                value={newKegiatan.kodeRekeningId}
+                onChange={(e) => setNewKegiatan({ ...newKegiatan, kodeRekeningId: e.target.value })}
                 className="w-full p-2 border rounded-xl bg-white text-xs font-bold"
               >
-                {pelaksanaList.map(p => <option key={p.id} value={p.id}>{p.nama} ({p.jabatan})</option>)}
+                {filteredRekeningOptions.map(r => <option key={r.id} value={r.id}>{r.code} - {r.nama}</option>)}
               </select>
             </div>
           </div>
@@ -538,12 +723,22 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
               value={newKegiatan.nama}
               onChange={(e) => setNewKegiatan({ ...newKegiatan, nama: e.target.value })}
               className="w-full p-2.5 border rounded-xl text-xs font-semibold"
-              placeholder="Contoh: Pembangunan Jalan Rabat Beton Kampung Krajan Utama"
+              placeholder="Otomatis terisi dari parameter Siskeudes (dapat ditambah keterangan lokasi/dusun)"
               rows={2}
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">PKA Pelaksana</label>
+              <select
+                value={newKegiatan.pelaksanaId}
+                onChange={(e) => setNewKegiatan({ ...newKegiatan, pelaksanaId: e.target.value })}
+                className="w-full p-2 border rounded-xl bg-white text-xs font-bold"
+              >
+                {pelaksanaList.map(p => <option key={p.id} value={p.id}>{p.nama} ({p.jabatan})</option>)}
+              </select>
+            </div>
             <div>
               <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Alokasi Sumber Dana</label>
               <select
@@ -555,7 +750,7 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
               </select>
             </div>
             <div>
-              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Rencana Pagu APBDes (Rp)</label>
+              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Rencana Pagu (Rp)</label>
               <input
                 type="number"
                 required
