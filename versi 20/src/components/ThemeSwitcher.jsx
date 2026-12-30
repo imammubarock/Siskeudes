@@ -29,13 +29,60 @@ const LS_SYNCED_AT = 'siskeudes_theme_synced_at_v2';
 // Batas aman ukuran karakter agar muat dalam 1 sel Google Sheets (limit 50.000 karakter)
 const MAX_BG_DATAURL_CHARS = 44000;
 
-function hexToRgba(hex, alpha) {
+function hexToRgb(hex) {
   const clean = String(hex || '#2563eb').replace('#', '');
-  if (clean.length !== 6) return `rgba(37, 99, 235, ${alpha})`;
-  const r = parseInt(clean.substring(0, 2), 16);
-  const g = parseInt(clean.substring(2, 4), 16);
-  const b = parseInt(clean.substring(4, 6), 16);
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return { r: 37, g: 99, b: 235 };
+  return {
+    r: parseInt(clean.substring(0, 2), 16),
+    g: parseInt(clean.substring(2, 4), 16),
+    b: parseInt(clean.substring(4, 6), 16)
+  };
+}
+
+function hexToRgba(hex, alpha) {
+  const { r, g, b } = hexToRgb(hex);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+// Hitung Relative Luminance (W3C WCAG 2.1) agar teks di atas warna tema SELALU kontras tinggi
+function getRelativeLuminance(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  const toLin = (c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+}
+
+function mixHex(hexA, hexB, weightA) {
+  const a = hexToRgb(hexA);
+  const b = hexToRgb(hexB);
+  const w = Math.max(0, Math.min(1, weightA));
+  const r = Math.round(a.r * w + b.r * (1 - w));
+  const g = Math.round(a.g * w + b.g * (1 - w));
+  const bl = Math.round(a.b * w + b.b * (1 - w));
+  return '#' + [r, g, bl].map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+
+function computeAdaptiveThemeColors(hex, darkMode) {
+  const lum = getRelativeLuminance(hex);
+  // Teks di atas tombol / header solid berwarna primary: gelap jika aksen terang, putih jika aksen gelap
+  const onPrimary = lum > 0.46 ? '#0f172a' : '#ffffff';
+  const onPrimaryMuted = lum > 0.46 ? 'rgba(15, 23, 42, 0.74)' : 'rgba(255, 255, 255, 0.85)';
+
+  // Teks aksen (.theme-primary-text, badge, ikon): pastikan selalu jelas di Mode Terang & Mode Gelap
+  let readablePrimary = hex;
+  if (darkMode) {
+    // Jika warna aksen gelap (seperti Arang #334155 atau biru tua), cerahkan agar tajam di latar gelap
+    if (lum < 0.22) readablePrimary = mixHex(hex, '#ffffff', 0.42);
+    else if (lum < 0.42) readablePrimary = mixHex(hex, '#ffffff', 0.68);
+  } else {
+    // Jika warna aksen terang (seperti kuning/cyan muda), gelapkan agar tajam di latar putih
+    if (lum > 0.42) readablePrimary = mixHex(hex, '#0f172a', 0.56);
+    else if (lum > 0.28) readablePrimary = mixHex(hex, '#0f172a', 0.78);
+  }
+
+  return { onPrimary, onPrimaryMuted, readablePrimary };
 }
 
 // Kompres gambar background agar tetap tajam namun ringan & aman disimpan di Google Sheets
@@ -97,13 +144,19 @@ export function applyGlassTheme({ primaryHex, glassMode, opacityPct, meshId, dar
   const root = document.documentElement;
   const safeHex = /^#[0-9a-fA-F]{6}$/.test(primaryHex) ? primaryHex : '#2563eb';
   const clampedPct = Math.max(25, Math.min(95, Number(opacityPct) || 62));
-  const alpha = (clampedPct / 100).toFixed(2);
-  const cardAlpha = Math.min(0.96, clampedPct / 100 + 0.06).toFixed(2);
-  const blurPx = Math.round(10 + ((100 - clampedPct) / 75) * 12);
 
   const hasCustomBg = Boolean(bgImage && (String(bgImage).startsWith('data:image/') || /^https?:\/\//i.test(String(bgImage))));
   const clampedDim = Math.max(0, Math.min(75, Number(bgDim) || 0));
   const dimAlpha = (clampedDim / 100).toFixed(2);
+
+  // Jaga batas aman keterbacaan kartu kaca (minimal 0.78; minimal 0.88 jika foto background aktif)
+  const rawAlpha = clampedPct / 100;
+  const minSurfaceAlpha = hasCustomBg ? 0.86 : 0.74;
+  const alpha = Math.min(0.96, Math.max(minSurfaceAlpha, rawAlpha)).toFixed(2);
+  const cardAlpha = Math.min(0.97, Math.max(hasCustomBg ? 0.88 : 0.78, rawAlpha + 0.14)).toFixed(2);
+  const blurPx = Math.round(10 + ((100 - clampedPct) / 75) * 12);
+
+  const { onPrimary, onPrimaryMuted, readablePrimary } = computeAdaptiveThemeColors(safeHex, Boolean(darkMode));
 
   root.setAttribute('data-glass', glassMode ? 'true' : 'false');
   root.setAttribute('data-mesh', meshId || 'aurora');
@@ -111,8 +164,11 @@ export function applyGlassTheme({ primaryHex, glassMode, opacityPct, meshId, dar
   root.setAttribute('data-custom-bg', hasCustomBg ? 'true' : 'false');
 
   root.style.setProperty('--theme-primary', safeHex);
-  root.style.setProperty('--theme-primary-soft', hexToRgba(safeHex, darkMode ? 0.22 : 0.12));
-  root.style.setProperty('--theme-primary-border', hexToRgba(safeHex, darkMode ? 0.42 : 0.28));
+  root.style.setProperty('--theme-on-primary', onPrimary);
+  root.style.setProperty('--theme-on-primary-muted', onPrimaryMuted);
+  root.style.setProperty('--theme-primary-readable', readablePrimary);
+  root.style.setProperty('--theme-primary-soft', hexToRgba(readablePrimary, darkMode ? 0.22 : 0.12));
+  root.style.setProperty('--theme-primary-border', hexToRgba(readablePrimary, darkMode ? 0.44 : 0.3));
   root.style.setProperty('--glass-alpha', alpha);
   root.style.setProperty('--glass-card-alpha', cardAlpha);
   root.style.setProperty('--glass-blur', `${blurPx}px`);
