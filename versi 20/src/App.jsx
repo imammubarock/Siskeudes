@@ -2842,8 +2842,8 @@ function App() {
                 <img src={profilDesa.logo_desa} alt="Logo Desa" className="w-full h-full object-contain" />
               </div>
             ) : (
-              <div className="w-8 h-8 rounded-xl bg-white/20 lg:theme-primary-btn border border-white/25 lg:border-0 flex items-center justify-center shrink-0">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4.5 w-4.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <div className="w-8 h-8 rounded-xl header-brand-icon flex items-center justify-center shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4.5 w-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.3} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                 </svg>
               </div>
@@ -2851,7 +2851,7 @@ function App() {
             <div className="leading-none truncate">
               <span className="lg:hidden text-[15px] font-black tracking-tight header-brand-text">m-Siskeudes</span>
               <span className="hidden lg:inline text-base lg:text-lg font-extrabold tracking-tight header-brand-text">Siskeudes</span>
-              <span className="hidden sm:inline-block ml-1.5 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-md bg-white/20 text-white lg:theme-badge-ta align-middle">v5.0</span>
+              <span className="hidden sm:inline-block ml-1.5 text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-md header-version-badge align-middle">v5.0</span>
             </div>
           </div>
 
@@ -2875,7 +2875,7 @@ function App() {
           <div className="flex items-center gap-1.5 md:gap-2 overflow-x-auto no-scrollbar">
             {/* Pemilih Tahun Anggaran */}
             <div className={`header-pill flex items-center space-x-1 px-2 sm:px-2.5 py-1 rounded-xl transition-colors shrink-0 ${activeTab !== 'dashboard' ? 'hidden sm:flex' : 'flex'}`}>
-              <span className="text-[10px] font-extrabold uppercase text-sky-200 lg:theme-primary-text tracking-wider">TA</span>
+              <span className="text-[10px] font-extrabold uppercase header-ta-label tracking-wider">TA</span>
               <select
                 value={selectedYear}
                 onChange={(e) => handleSelectViewYear(e.target.value)}
@@ -2958,13 +2958,13 @@ function App() {
               setDarkMode={setDarkMode}
             />
 
-            <div className="hidden sm:flex items-center space-x-2 pl-2 border-l border-white/25 lg:border-slate-400/25">
-              <div className="w-8 h-8 rounded-full bg-white/20 lg:theme-primary-btn font-black text-xs text-white flex items-center justify-center">
+            <div className="hidden sm:flex items-center space-x-2 pl-2 border-l border-white/25 lg:border-slate-400/35">
+              <div className="w-8 h-8 rounded-full header-avatar-badge font-black text-xs flex items-center justify-center shrink-0">
                 {isAdmin ? 'AD' : 'PB'}
               </div>
               <div className="leading-tight">
                 <p className="text-xs font-bold header-brand-text">{isAdmin ? 'Administrator' : 'Mode Publik'}</p>
-                <p className="text-[10px] header-sub-text font-medium">Desa {profilDesa.nama_desa}</p>
+                <p className="text-[10px] header-sub-text font-semibold">Desa {profilDesa.nama_desa}</p>
               </div>
             </div>
 
@@ -2978,7 +2978,7 @@ function App() {
             ) : (
               <button
                 onClick={() => { setLoginInputUsername(''); setLoginInputPassword(''); setShowLoginModal(true); }}
-                className="bg-white text-[#004e9a] lg:theme-primary-btn font-bold text-xs px-2.5 sm:px-3.5 py-1.5 rounded-xl flex items-center space-x-1.5 shadow-xs"
+                className="header-login-btn font-bold text-xs px-2.5 sm:px-3.5 py-1.5 rounded-xl flex items-center space-x-1.5 shadow-xs"
               >
                 <Icons.Lock /> <span className="hidden xs:inline sm:inline">Masuk</span><span className="hidden md:inline"> Admin</span>
               </button>
@@ -3094,12 +3094,12 @@ function App() {
                 <span className="px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-600 font-extrabold uppercase">Publik</span>
               )}
             </div>
-            <div className="bg-white/65 rounded-xl p-2.5 border border-white/80 shadow-xs">
-              <p className="text-[10px] font-bold text-slate-400 uppercase">Saldo Kas Aktif</p>
+            <div className="glass-subcard rounded-xl p-2.5 shadow-xs">
+              <p className="text-[10px] font-bold text-slate-500 uppercase">Saldo Kas Aktif</p>
               <p className="text-sm font-black theme-primary-text font-mono mt-0.5">
                 <AnimatedNumber value={sisaSaldoKas} duration={900} />
               </p>
-              <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+              <p className="text-[10px] text-slate-500 font-medium mt-0.5 truncate">
                 {isGasEnvironment ? 'Google Sheets Live' : 'Database Aktif'} • TA {selectedYear}
               </p>
             </div>
@@ -3135,14 +3135,14 @@ function App() {
             {/* Ringkasan Kas Cepat di tab non-dashboard */}
             {activeTab !== 'dashboard' && (
               <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2.5">
-                <div className="bg-white/70 px-2.5 sm:px-3 py-1.5 rounded-xl border border-white/80 min-w-0 shadow-xs">
-                  <span className="block text-[8.5px] sm:text-[9px] font-bold uppercase text-slate-400 truncate">Kas Masuk</span>
+                <div className="glass-subcard px-2.5 sm:px-3 py-1.5 rounded-xl min-w-0 shadow-xs">
+                  <span className="block text-[8.5px] sm:text-[9px] font-bold uppercase text-slate-500 truncate">Kas Masuk</span>
                   <span className="text-[11px] sm:text-xs font-extrabold text-emerald-700 font-mono block truncate">
                     <AnimatedNumber value={totalKasMasuk} duration={700} />
                   </span>
                 </div>
-                <div className="bg-white/70 px-2.5 sm:px-3 py-1.5 rounded-xl border border-white/80 min-w-0 shadow-xs">
-                  <span className="block text-[8.5px] sm:text-[9px] font-bold uppercase text-slate-400 truncate">Belanja</span>
+                <div className="glass-subcard px-2.5 sm:px-3 py-1.5 rounded-xl min-w-0 shadow-xs">
+                  <span className="block text-[8.5px] sm:text-[9px] font-bold uppercase text-slate-500 truncate">Belanja</span>
                   <span className="text-[11px] sm:text-xs font-extrabold text-rose-600 font-mono block truncate">
                     <AnimatedNumber value={totalKasKeluar} duration={700} />
                   </span>
@@ -3150,9 +3150,9 @@ function App() {
                 <button
                   type="button"
                   onClick={() => setShowBcaInfoSaldo(true)}
-                  className="text-left bg-[#0055a5] lg:theme-primary-btn px-2.5 sm:px-3.5 py-1.5 rounded-xl text-white min-w-0 shadow-xs active:scale-95 transition-transform"
+                  className="text-left quick-saldo-pill px-2.5 sm:px-3.5 py-1.5 rounded-xl min-w-0 shadow-xs active:scale-95 transition-transform"
                 >
-                  <span className="block text-[8.5px] sm:text-[9px] font-bold uppercase text-white/80 truncate">Saldo Kas</span>
+                  <span className="block text-[8.5px] sm:text-[9px] font-bold uppercase opacity-85 truncate">Saldo Kas</span>
                   <span className="text-[11px] sm:text-xs font-black font-mono block truncate">
                     <AnimatedNumber value={sisaSaldoKas} duration={700} />
                   </span>

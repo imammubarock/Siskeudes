@@ -64,22 +64,44 @@ function mixHex(hexA, hexB, weightA) {
   return '#' + [r, g, bl].map((v) => v.toString(16).padStart(2, '0')).join('');
 }
 
-function computeAdaptiveThemeColors(hex, darkMode) {
-  const lum = getRelativeLuminance(hex);
-  // Teks di atas tombol / header solid berwarna primary: gelap jika aksen terang, putih jika aksen gelap
-  const onPrimary = lum > 0.46 ? '#0f172a' : '#ffffff';
-  const onPrimaryMuted = lum > 0.46 ? 'rgba(15, 23, 42, 0.74)' : 'rgba(255, 255, 255, 0.85)';
+function getContrastRatio(hexA, hexB) {
+  const lumA = getRelativeLuminance(hexA);
+  const lumB = getRelativeLuminance(hexB);
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
 
-  // Teks aksen (.theme-primary-text, badge, ikon): pastikan selalu jelas di Mode Terang & Mode Gelap
+function computeAdaptiveThemeColors(hex, darkMode) {
+  // Pilih teks paling kontras di atas tombol/badge berwarna solid primary (WCAG AA+)
+  const contrastWhite = getContrastRatio(hex, '#ffffff');
+  const contrastDark = getContrastRatio(hex, '#0f172a');
+  const useDarkOnPrimary = contrastWhite < 3.5 && contrastDark > contrastWhite;
+  const onPrimary = useDarkOnPrimary ? '#0f172a' : '#ffffff';
+  const onPrimaryMuted = useDarkOnPrimary ? 'rgba(15, 23, 42, 0.78)' : 'rgba(255, 255, 255, 0.88)';
+
+  // Hitung warna teks aksen yang DIJAMIN tajam (WCAG AA >= 5.0:1) baik di Mode Terang Glass maupun Mode Gelap Glass
   let readablePrimary = hex;
   if (darkMode) {
-    // Jika warna aksen gelap (seperti Arang #334155 atau biru tua), cerahkan agar tajam di latar gelap
-    if (lum < 0.22) readablePrimary = mixHex(hex, '#ffffff', 0.42);
-    else if (lum < 0.42) readablePrimary = mixHex(hex, '#ffffff', 0.68);
+    const bgRef = '#0f172a';
+    const minRatio = 5.6;
+    if (getContrastRatio(readablePrimary, bgRef) < minRatio) {
+      for (let step = 1; step <= 16; step++) {
+        const candidate = mixHex(hex, '#ffffff', Math.max(0.08, 1 - step * 0.058));
+        readablePrimary = candidate;
+        if (getContrastRatio(candidate, bgRef) >= minRatio) break;
+      }
+    }
   } else {
-    // Jika warna aksen terang (seperti kuning/cyan muda), gelapkan agar tajam di latar putih
-    if (lum > 0.42) readablePrimary = mixHex(hex, '#0f172a', 0.56);
-    else if (lum > 0.28) readablePrimary = mixHex(hex, '#0f172a', 0.78);
+    const bgRef = '#ffffff';
+    const minRatio = 5.2;
+    if (getContrastRatio(readablePrimary, bgRef) < minRatio) {
+      for (let step = 1; step <= 16; step++) {
+        const candidate = mixHex(hex, '#0f172a', Math.max(0.08, 1 - step * 0.058));
+        readablePrimary = candidate;
+        if (getContrastRatio(candidate, bgRef) >= minRatio) break;
+      }
+    }
   }
 
   return { onPrimary, onPrimaryMuted, readablePrimary };
@@ -149,12 +171,12 @@ export function applyGlassTheme({ primaryHex, glassMode, opacityPct, meshId, dar
   const clampedDim = Math.max(0, Math.min(75, Number(bgDim) || 0));
   const dimAlpha = (clampedDim / 100).toFixed(2);
 
-  // Jaga batas aman keterbacaan kartu kaca (minimal 0.78; minimal 0.88 jika foto background aktif)
+  // Jaga batas aman keterbacaan kartu & bar kaca agar teks selalu tajam di semua latar
   const rawAlpha = clampedPct / 100;
-  const minSurfaceAlpha = hasCustomBg ? 0.86 : 0.74;
-  const alpha = Math.min(0.96, Math.max(minSurfaceAlpha, rawAlpha)).toFixed(2);
-  const cardAlpha = Math.min(0.97, Math.max(hasCustomBg ? 0.88 : 0.78, rawAlpha + 0.14)).toFixed(2);
-  const blurPx = Math.round(10 + ((100 - clampedPct) / 75) * 12);
+  const minSurfaceAlpha = hasCustomBg ? 0.88 : 0.8;
+  const alpha = Math.min(0.97, Math.max(minSurfaceAlpha, rawAlpha + 0.08)).toFixed(2);
+  const cardAlpha = Math.min(0.98, Math.max(hasCustomBg ? 0.92 : 0.84, rawAlpha + 0.16)).toFixed(2);
+  const blurPx = Math.round(12 + ((100 - clampedPct) / 75) * 10);
 
   const { onPrimary, onPrimaryMuted, readablePrimary } = computeAdaptiveThemeColors(safeHex, Boolean(darkMode));
 
@@ -167,8 +189,8 @@ export function applyGlassTheme({ primaryHex, glassMode, opacityPct, meshId, dar
   root.style.setProperty('--theme-on-primary', onPrimary);
   root.style.setProperty('--theme-on-primary-muted', onPrimaryMuted);
   root.style.setProperty('--theme-primary-readable', readablePrimary);
-  root.style.setProperty('--theme-primary-soft', hexToRgba(readablePrimary, darkMode ? 0.22 : 0.12));
-  root.style.setProperty('--theme-primary-border', hexToRgba(readablePrimary, darkMode ? 0.44 : 0.3));
+  root.style.setProperty('--theme-primary-soft', hexToRgba(readablePrimary, darkMode ? 0.25 : 0.14));
+  root.style.setProperty('--theme-primary-border', hexToRgba(readablePrimary, darkMode ? 0.48 : 0.36));
   root.style.setProperty('--glass-alpha', alpha);
   root.style.setProperty('--glass-card-alpha', cardAlpha);
   root.style.setProperty('--glass-blur', `${blurPx}px`);
