@@ -190,13 +190,24 @@ export const DashboardTab = React.memo(({
                   statusKeseimbangan === 'DEFICIT' ? 'bg-rose-500' : 'bg-amber-500'
                 }`}
               />
-              <p className="text-xs font-medium leading-relaxed">
-                <strong className="font-bold">
-                  {statusKeseimbangan === 'DEFICIT' ? 'Peringatan: Anggaran Defisit' : 'Alokasi Belum Tuntas'}
-                </strong>{' '}
-                — Selisih <strong className="font-mono">{formatRupiah(Math.abs(selisihKeseimbangan))}</strong>{' '}
-                {statusKeseimbangan === 'DEFICIT' ? 'melampaui target pendapatan.' : 'belum dialokasikan ke kegiatan.'}
-              </p>
+              <div className="space-y-0.5">
+                <p className="text-xs font-medium leading-relaxed">
+                  <strong className="font-bold">
+                    {statusKeseimbangan === 'DEFICIT' ? 'Peringatan: Anggaran Belum Berimbang (Ada Sumber Defisit)' : 'APBDes Belum Berimbang (Alokasi Sumber Dana Belum Tuntas)'}
+                  </strong>{' '}
+                  {Math.abs(selisihKeseimbangan) >= 0.01 ? (
+                    <>
+                      — Selisih total <strong className="font-mono">{formatRupiah(Math.abs(selisihKeseimbangan))}</strong>{' '}
+                      {statusKeseimbangan === 'DEFICIT' ? 'melampaui target pendapatan.' : 'belum dialokasikan ke kegiatan.'}
+                    </>
+                  ) : (
+                    <>— Total keseluruhan sama, namun masih ada <strong>{unmatchedSumberDana.length} sumber dana</strong> yang belum seimbang.</>
+                  )}
+                </p>
+                <p className="text-[11px] opacity-90 leading-snug">
+                  💡 <strong>Klu:</strong> APBDes dikatakan <strong>Berimbang</strong> apabila Target APBDes per Sumber Dana sama persis dengan total anggaran semua kegiatan dari sumber dana tersebut (contoh: jika DD memiliki pagu Rp 700.000.000, maka total semua kegiatan dari DD juga harus tepat Rp 700.000.000).
+                </p>
+              </div>
             </div>
             {relevantUnmatched.length > 0 && (
               <button
@@ -247,9 +258,12 @@ export const DashboardTab = React.memo(({
             </p>
           </div>
           {statusKeseimbangan === 'BALANCED' && (
-            <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold text-emerald-700 bg-emerald-50/90 border border-emerald-200 px-2.5 py-0.5 rounded-full animate-text-reveal">
+            <span
+              title="Target APBDes pada setiap Sumber Dana sudah sama persis dengan total pagu semua kegiatan dari masing-masing Sumber Dana."
+              className="inline-flex items-center gap-1.5 text-[10.5px] font-bold text-emerald-700 bg-emerald-50/90 border border-emerald-200 px-2.5 py-0.5 rounded-full animate-text-reveal cursor-help"
+            >
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              APBDes Berimbang
+              APBDes Berimbang (Per Sumber Dana)
             </span>
           )}
         </div>

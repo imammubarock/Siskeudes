@@ -2320,12 +2320,6 @@ function App() {
     return totalTargetPendapatan - totalPaguBelanjaKegiatan;
   }, [totalTargetPendapatan, totalPaguBelanjaKegiatan]);
 
-  const statusKeseimbangan = useMemo(() => {
-    if (selisihKeseimbangan === 0) return 'BALANCED';
-    if (selisihKeseimbangan > 0) return 'SURPLUS';
-    return 'DEFICIT';
-  }, [selisihKeseimbangan]);
-
   const realisasiKegiatanMap = useMemo(() => {
     const map = {};
     kegiatanList.forEach(keg => { map[keg.id] = 0; });
@@ -2428,16 +2422,25 @@ function App() {
     return sumberDanaList.map(s => {
       const terencana = rekapSumberDana[s.code]?.pagu || 0;
       const selisih = Number(s.paguTarget || 0) - terencana;
+      const isBalanced = Math.abs(selisih) < 0.01;
       return {
         code: s.code,
         nama: s.nama,
         target: Number(s.paguTarget || 0),
         terencana,
-        selisih,
-        status: selisih === 0 ? 'BALANCED' : selisih > 0 ? 'SURPLUS' : 'DEFICIT'
+        selisih: isBalanced ? 0 : selisih,
+        status: isBalanced ? 'BALANCED' : selisih > 0 ? 'SURPLUS' : 'DEFICIT'
       };
     }).filter(item => item.status !== 'BALANCED');
   }, [sumberDanaList, rekapSumberDana]);
+
+  // APBDes dikatakan Berimbang apabila Target APBDes per Sumber Dana SAMA PERSIS dengan total pagu kegiatan pada sumber dana tersebut
+  const statusKeseimbangan = useMemo(() => {
+    const hasDeficitSource = unmatchedSumberDana.some(item => item.status === 'DEFICIT');
+    if (hasDeficitSource || selisihKeseimbangan < -0.005) return 'DEFICIT';
+    if (unmatchedSumberDana.length > 0 || selisihKeseimbangan > 0.005) return 'SURPLUS';
+    return 'BALANCED';
+  }, [selisihKeseimbangan, unmatchedSumberDana]);
 
   // Deferred values agar mengetik di kolom pencarian selalu mulus tanpa lag
   const deferredFilterNama = useDeferredValue(filterNama);

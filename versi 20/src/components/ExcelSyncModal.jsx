@@ -113,12 +113,24 @@ export const ExcelSyncModal = ({
   const handleExportExcel = () => {
     const wb = XLSX.utils.book_new();
 
-    // --- SHEET 1: Sumber Dana ---
-    const sumberHeaders = ['Kode Sumber', 'Nama Sumber Dana', 'Kode Rekening', 'Target Pagu', '', `CEK KESEIMBANGAN TA ${activeYearStr}`, ''];
+    // --- SHEET 1: Sumber Dana (4 kolom edit + 3 kolom rumus cek per sumber + kotak klu berimbang) ---
+    const sumberHeaders = [
+      'Kode Sumber',
+      'Nama Sumber Dana',
+      'Kode Rekening',
+      'Target Pagu',
+      'Total Kegiatan (Otomatis)',
+      'Selisih Per Sumber',
+      'Status Sumber',
+      '',
+      `CEK KESEIMBANGAN TA ${activeYearStr}`,
+      ''
+    ];
     const sumberAoa = [sumberHeaders];
-    const maxRowsS1 = Math.max(sumberDanaList.length, 5);
+    const maxRowsS1 = Math.max(sumberDanaList.length, 10);
 
     for (let i = 0; i < maxRowsS1; i++) {
+      const excelRow = i + 2;
       const s = sumberDanaList[i];
       const row = s
         ? [
@@ -126,27 +138,39 @@ export const ExcelSyncModal = ({
             String(s.nama || '').trim(),
             recoverCodeText(s.kodeRekening || '04.02.01'),
             Number(s.paguTarget || 0),
+            { f: `SUMIF('Kegiatan'!$C$2:$C$1000,A${excelRow},'Kegiatan'!$D$2:$D$1000)`, z: '#,##0.00' },
+            { f: `D${excelRow}-E${excelRow}`, z: '#,##0.00' },
+            { f: `IF(ROUND(F${excelRow},2)=0,"✓ Berimbang",IF(F${excelRow}>0,"Sisa Belum Dialokasi","⚠ Melebihi Target"))` },
             '',
             '',
             ''
           ]
-        : ['', '', '', '', '', '', ''];
+        : ['', '', '', '', '', '', '', '', '', ''];
 
       if (i === 0) {
-        row[5] = 'Total Target Sumber Dana';
-        row[6] = { f: 'SUM(D2:D100)', z: '#,##0.00' };
+        row[8] = 'Total Target Sumber Dana';
+        row[9] = { f: 'SUM(D2:D100)', z: '#,##0.00' };
       } else if (i === 1) {
-        row[5] = 'Total Pagu Kegiatan';
-        row[6] = { f: "SUM('Kegiatan'!D2:D1000)", z: '#,##0.00' };
+        row[8] = 'Total Pagu Kegiatan';
+        row[9] = { f: "SUM('Kegiatan'!D2:D1000)", z: '#,##0.00' };
       } else if (i === 2) {
-        row[5] = 'Selisih (Harus 0)';
-        row[6] = { f: 'G2-G3', z: '#,##0.00' };
+        row[8] = 'Selisih Total';
+        row[9] = { f: 'J2-J3', z: '#,##0.00' };
       } else if (i === 3) {
-        row[5] = 'Status APBDes';
-        row[6] = { f: 'IF(ROUND(G4,2)=0,"✓ BERIMBANG","⚠ BELUM BERIMBANG")' };
+        row[8] = 'Sumber Belum Berimbang';
+        row[9] = { f: 'COUNTIFS(A2:A100,"<>",G2:G100,"<>✓ Berimbang")', z: '#,##0' };
       } else if (i === 4) {
-        row[5] = 'Jumlah Kegiatan';
-        row[6] = { f: "COUNTA('Kegiatan'!B2:B1000)", z: '#,##0' };
+        row[8] = 'Status APBDes';
+        row[9] = { f: 'IF(AND(ROUND(J4,2)=0,J5=0),"✓ BERIMBANG","⚠ BELUM BERIMBANG")' };
+      } else if (i === 5) {
+        row[8] = 'Jumlah Kegiatan';
+        row[9] = { f: "COUNTA('Kegiatan'!B2:B1000)", z: '#,##0' };
+      } else if (i === 7) {
+        row[8] = 'KLU APBDES BERIMBANG:';
+        row[9] = '';
+      } else if (i === 8) {
+        row[8] = 'APBDes dikatakan Berimbang apabila Target APBDes per Sumber Dana SAMA PERSIS dengan jumlah anggaran semua kegiatan dari sumber dana tersebut. Contoh: jika DD memiliki Target Pagu Rp 700.000.000, maka total semua kegiatan dari DD juga harus Rp 700.000.000 (Selisih Per Sumber = 0).';
+        row[9] = '';
       }
       sumberAoa.push(row);
     }
@@ -162,16 +186,23 @@ export const ExcelSyncModal = ({
       if (cD) { cD.t = 'n'; cD.z = '#,##0.00'; }
     }
     wsSumber['!cols'] = [
-      { wch: 16 },
-      { wch: 40 },
-      { wch: 16 },
+      { wch: 15 },
+      { wch: 38 },
+      { wch: 15 },
+      { wch: 19 },
+      { wch: 21 },
+      { wch: 18 },
       { wch: 20 },
-      { wch: 4 },
+      { wch: 3 },
       { wch: 26 },
       { wch: 22 }
     ];
-    wsSumber['!merges'] = [{ s: { r: 0, c: 5 }, e: { r: 0, c: 6 } }];
-    wsSumber['!autofilter'] = { ref: `A1:D${Math.max(2, sumberDanaList.length + 1)}` };
+    wsSumber['!merges'] = [
+      { s: { r: 0, c: 8 }, e: { r: 0, c: 9 } },
+      { s: { r: 8, c: 8 }, e: { r: 8, c: 9 } },
+      { s: { r: 9, c: 8 }, e: { r: 12, c: 9 } }
+    ];
+    wsSumber['!autofilter'] = { ref: `A1:G${Math.max(2, sumberDanaList.length + 1)}` };
     XLSX.utils.book_append_sheet(wb, wsSumber, 'Sumber Dana');
 
     // --- SHEET 2: Kegiatan ---
@@ -487,12 +518,30 @@ export const ExcelSyncModal = ({
         warnings.push(`Sumber dana di sheet Kegiatan belum ada di sheet Sumber Dana: ${unknownSumbers.join(', ')}`);
       }
 
-      const totalTargetSumber = (parsedSumbers.length > 0 ? parsedSumbers : sumberDanaList)
-        .reduce((a, s) => a + Number(s.paguTarget || 0), 0);
-      const totalPaguKeg =
-        parsedKegs.reduce((a, k) => a + Number(k.pagu || 0), 0) +
-        protectedMissing.reduce((a, k) => a + Number(k.pagu || 0), 0);
+      const activeSumberList = parsedSumbers.length > 0 ? parsedSumbers : sumberDanaList;
+      const totalTargetSumber = activeSumberList.reduce((a, s) => a + Number(s.paguTarget || 0), 0);
+      const allEffectiveKegs = [...parsedKegs, ...protectedMissing];
+      const totalPaguKeg = allEffectiveKegs.reduce((a, k) => a + Number(k.pagu || 0), 0);
       const selisih = totalTargetSumber - totalPaguKeg;
+
+      // Hitung keseimbangan PER SUMBER DANA (Target per Sumber Dana HARUS sama dengan total kegiatan dari sumber tsb)
+      const kegSumBySumber = {};
+      allEffectiveKegs.forEach((k) => {
+        const sc = String(k.sumberCode || '').trim().toUpperCase();
+        if (!sc) return;
+        kegSumBySumber[sc] = (kegSumBySumber[sc] || 0) + Number(k.pagu || 0);
+      });
+      const unbalancedSumbers = activeSumberList
+        .map((s) => {
+          const codeKey = String(s.code || '').trim().toUpperCase();
+          const target = Number(s.paguTarget || 0);
+          const totalKeg = kegSumBySumber[codeKey] || 0;
+          const diff = target - totalKeg;
+          return { code: s.code, nama: s.nama, target, totalKeg, diff };
+        })
+        .filter((item) => Math.abs(item.diff) >= 0.01);
+
+      const isFullyBalanced = Math.abs(selisih) < 0.01 && unbalancedSumbers.length === 0;
 
       setPreview({
         sumberDana: parsedSumbers,
@@ -506,6 +555,8 @@ export const ExcelSyncModal = ({
         totalTargetSumber,
         totalPaguKeg,
         selisih,
+        unbalancedSumbers,
+        isFullyBalanced,
         warnings
       });
     } catch (err) {
@@ -637,14 +688,14 @@ export const ExcelSyncModal = ({
                 </div>
                 <span
                   className={`px-2.5 py-1 rounded-full text-[10.5px] font-black ${
-                    Math.abs(preview.selisih) < 1
+                    preview.isFullyBalanced
                       ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                       : 'bg-amber-100 text-amber-900 border border-amber-300'
                   }`}
                 >
-                  {Math.abs(preview.selisih) < 1
-                    ? '✓ APBDes Berimbang'
-                    : `⚠ Selisih ${formatRupiah(Math.abs(preview.selisih))}`}
+                  {preview.isFullyBalanced
+                    ? '✓ APBDes Berimbang (Per Sumber Dana)'
+                    : `⚠ ${preview.unbalancedSumbers.length} Sumber Belum Berimbang`}
                 </span>
               </div>
 
@@ -682,6 +733,44 @@ export const ExcelSyncModal = ({
                   <p className="text-[10px] text-slate-500">Tidak disentuh</p>
                 </div>
               </div>
+
+              {/* Rincian Sumber Dana yang Belum Berimbang */}
+              {preview.unbalancedSumbers && preview.unbalancedSumbers.length > 0 && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px] space-y-2">
+                  <div>
+                    <p className="font-extrabold">
+                      ⚠️ Sumber Dana Belum Berimbang ({preview.unbalancedSumbers.length} sumber):
+                    </p>
+                    <p className="text-[10.5px] text-amber-900 mt-0.5">
+                      APBDes dikatakan <strong>Berimbang</strong> apabila Target APBDes pada setiap Sumber Dana sama persis dengan jumlah pagu semua kegiatan dari sumber dana tersebut (contoh: DD pagu Rp 700.000.000 → total semua kegiatan DD juga harus Rp 700.000.000).
+                    </p>
+                  </div>
+                  <div className="bg-white border border-amber-200 rounded-lg overflow-hidden">
+                    <table className="w-full text-left text-[10.5px]">
+                      <thead className="bg-amber-100/70 text-amber-900 font-bold border-b border-amber-200">
+                        <tr>
+                          <th className="py-1.5 px-2.5">Sumber Dana</th>
+                          <th className="py-1.5 px-2.5 text-right">Target Pagu</th>
+                          <th className="py-1.5 px-2.5 text-right">Total Kegiatan</th>
+                          <th className="py-1.5 px-2.5 text-right">Selisih</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-amber-100">
+                        {preview.unbalancedSumbers.map((u) => (
+                          <tr key={u.code}>
+                            <td className="py-1.5 px-2.5 font-bold text-slate-800">{u.code} — {u.nama}</td>
+                            <td className="py-1.5 px-2.5 text-right font-mono">{formatRupiah(u.target)}</td>
+                            <td className="py-1.5 px-2.5 text-right font-mono">{formatRupiah(u.totalKeg)}</td>
+                            <td className={`py-1.5 px-2.5 text-right font-mono font-black ${u.diff < 0 ? 'text-rose-600' : 'text-amber-700'}`}>
+                              {u.diff > 0 ? `+${formatRupiah(u.diff)}` : `-${formatRupiah(Math.abs(u.diff))}`}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
 
               {/* Info PKA Baru */}
               {preview.newPelaksana.length > 0 && (
@@ -753,13 +842,23 @@ export const ExcelSyncModal = ({
             </div>
           )}
 
-          {/* Tips Singkat */}
+          {/* Tips & Klu Keseimbangan APBDes */}
           {!preview && (
-            <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 text-[11px] text-slate-600 space-y-1">
-              <p className="font-extrabold text-slate-800">💡 Tips Edit Cepat di Excel:</p>
-              <p>• <strong>Bidang &amp; Kode Rekening otomatis</strong> dibaca dari <code>Kode Kegiatan</code> (mis. <code>02.03.10</code> → Bidang 02).</p>
-              <p>• Untuk <strong>menambah kegiatan baru</strong>, cukup tambah baris di paling bawah sheet <code>Kegiatan</code> (kolom ID tersembunyi biarkan kosong).</p>
-              <p>• Seluruh <strong>data transaksi</strong> (Kas Masuk, SPP/Belanja, Penyesuaian, Arus Kas) serta <strong>tahun anggaran lain</strong> tidak akan tersentuh.</p>
+            <div className="space-y-2.5">
+              <div className="bg-amber-50/90 border border-amber-200 rounded-2xl p-3.5 text-[11px] text-amber-950 space-y-1">
+                <p className="font-extrabold text-amber-900">📌 Klu APBDes Berimbang (Per Sumber Dana):</p>
+                <p className="leading-relaxed">
+                  APBDes bisa dikatakan <strong>Berimbang</strong> apabila <strong>Target APBDes per Sumber Dana sama persis dengan jumlah anggaran seluruh kegiatan sesuai sumber dana tersebut</strong>.
+                  <br />
+                  <em>Contoh: jika <strong>DD</strong> mempunyai Target Pagu <strong>Rp 700.000.000</strong>, maka jumlah anggaran seluruh kegiatan yang bersumber dari <strong>DD</strong> juga harus tepat <strong>Rp 700.000.000</strong> (selisih Rp 0).</em>
+                </p>
+              </div>
+              <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 text-[11px] text-slate-600 space-y-1">
+                <p className="font-extrabold text-slate-800">💡 Tips Edit Cepat di Excel:</p>
+                <p>• <strong>Bidang &amp; Kode Rekening otomatis</strong> dibaca dari <code>Kode Kegiatan</code> (mis. <code>02.03.10</code> → Bidang 02).</p>
+                <p>• Untuk <strong>menambah kegiatan baru</strong>, cukup tambah baris di paling bawah sheet <code>Kegiatan</code> (kolom ID tersembunyi biarkan kosong).</p>
+                <p>• Seluruh <strong>data transaksi</strong> (Kas Masuk, SPP/Belanja, Penyesuaian, Arus Kas) serta <strong>tahun anggaran lain</strong> tidak akan tersentuh.</p>
+              </div>
             </div>
           )}
         </div>
