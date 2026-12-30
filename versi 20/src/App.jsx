@@ -3533,6 +3533,8 @@ function App() {
           <LaporanTab
             profilDesa={profilDesa}
             sumberDanaList={sumberDanaList}
+            anggaranMasukList={anggaranMasuk}
+            penyesuaianList={penyesuaianList}
             kasMasukSumberMap={kasMasukSumberMap}
             totalTargetPendapatan={totalTargetPendapatan}
             totalKasMasuk={totalKasMasuk}
