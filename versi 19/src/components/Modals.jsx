@@ -482,12 +482,14 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
   const [selectedSubBidang, setSelectedSubBidang] = useState('');
   const [paramQuery, setParamQuery] = useState('');
   const [showQuickResults, setShowQuickResults] = useState(false);
+  const [lastAutoFilledNama, setLastAutoFilledNama] = useState('');
 
   // Sinkronkan Sub Bidang otomatis saat modal dibuka / kode berubah
   useEffect(() => {
     if (!show) return;
     setParamQuery('');
     setShowQuickResults(false);
+    setLastAutoFilledNama('');
     const derivedSub = extractSubBidangCode(newKegiatan.code);
     if (derivedSub && SISKEUDES_SUB_BIDANG.some((sb) => sb.code === derivedSub)) {
       setSelectedSubBidang(derivedSub);
@@ -540,11 +542,19 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
     );
     const nextBidangId = matchedBidang ? matchedBidang.id : newKegiatan.bidangId;
     setSelectedSubBidang(param.subBidangCode);
+
+    // JANGAN ubah nama kegiatan yang sudah ada (saat edit maupun jika user sudah mengisi nama sendiri)
+    const currentNama = String(newKegiatan.nama || '').trim();
+    const shouldFillNama = !isEditing && (!currentNama || currentNama === lastAutoFilledNama);
+    if (shouldFillNama) {
+      setLastAutoFilledNama(param.nama);
+    }
+
     setNewKegiatan({
       ...newKegiatan,
       bidangId: nextBidangId,
       code: param.code,
-      nama: param.nama
+      nama: shouldFillNama ? param.nama : newKegiatan.nama
     });
     setParamQuery('');
     setShowQuickResults(false);
@@ -649,7 +659,11 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
           </div>
 
           <div>
-            <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">3. Pilih Parameter Kegiatan Siskeudes (Otomatis Isi Kode &amp; Nama)</label>
+            <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">
+              {isEditing
+                ? '3. Pilih Parameter Kegiatan Siskeudes (Hanya Ubah Kode — Nama Kegiatan Tetap Aman)'
+                : '3. Pilih Parameter Kegiatan Siskeudes'}
+            </label>
             <select
               value={normalizeSiskeudesCode(newKegiatan.code)}
               onChange={(e) => {
@@ -699,13 +713,28 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
           </div>
 
           <div>
-            <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Nama Program Kerja / Rencana Kegiatan</label>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="block text-[10px] text-slate-400 uppercase tracking-wider">Nama Program Kerja / Rencana Kegiatan</label>
+              {matchedParamInfo && String(newKegiatan.nama || '').trim() !== matchedParamInfo.nama && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLastAutoFilledNama(matchedParamInfo.nama);
+                    setNewKegiatan({ ...newKegiatan, nama: matchedParamInfo.nama });
+                  }}
+                  className="text-[10px] font-bold text-blue-600 hover:underline"
+                  title="Opsional: ganti dengan nama standar dari PDF Parameter Siskeudes"
+                >
+                  ↺ Pakai Nama Standar
+                </button>
+              )}
+            </div>
             <textarea
               required
               value={newKegiatan.nama}
               onChange={(e) => setNewKegiatan({ ...newKegiatan, nama: e.target.value })}
               className="w-full p-2.5 border rounded-xl text-xs font-semibold"
-              placeholder="Otomatis terisi dari parameter Siskeudes (dapat ditambah keterangan lokasi/dusun)"
+              placeholder="Nama kegiatan (tidak akan ditimpa otomatis jika sudah diisi)"
               rows={2}
             />
           </div>
