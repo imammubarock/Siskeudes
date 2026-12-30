@@ -1040,6 +1040,30 @@ function addRowData(sheet, payload) {
   sheet.getRange(nextRow, 1, 1, headers.length).setValues([newRow]);
 }
 
+// --- HELPER BATCH APPEND (1x setValues untuk banyak baris, jauh lebih cepat daripada loop addRowData) ---
+function addRowsBatch_(sheet, payloads) {
+  if (!payloads || payloads.length === 0) return;
+  const lastCol = sheet.getLastColumn();
+  if (lastCol === 0) return;
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  const startRow = sheet.getLastRow() + 1;
+  const numRows = payloads.length;
+
+  const matrix = payloads.map(payload => headers.map(header => {
+    const v = payload[header] !== undefined ? payload[header] : "";
+    return (isTextCodeHeader_(header) || header === "tahun") && v !== "" ? String(v) : v;
+  }));
+
+  // Set format teks polos '@' sekaligus per kolom (bukan per sel!)
+  headers.forEach((header, colIdx) => {
+    if (isTextCodeHeader_(header) || header === "tahun") {
+      sheet.getRange(startRow, colIdx + 1, numRows, 1).setNumberFormat("@");
+    }
+  });
+
+  sheet.getRange(startRow, 1, numRows, headers.length).setValues(matrix);
+}
+
 // --- HELPER UNTUK MENGEDIT BARIS DATA BERDASARKAN KUNCI + FILTER TAHUN (MENDUKUNG RENAME KEY) ---
 function editRowData(sheet, payload, keyField, keyValue, yearFilter) {
   const rows = sheet.getDataRange().getValues();
@@ -2125,20 +2149,20 @@ function createNewFiscalYear(newYear, options, adminUsername, adminPassword) {
       silpaTargetTotals[item.targetCode] = item.total;
     });
 
-    // 3. Tambahkan (APPEND) baris sumber_dana untuk tahun baru (data tahun lama TIDAK dihapus/ditimpa!)
+    // 3. Tambahkan (BATCH APPEND) baris sumber_dana untuk tahun baru (1x write, data tahun lama utuh!)
     const sumberSheet = ss.getSheetByName("sumber_dana") || ss.insertSheet("sumber_dana");
     if (sumberSheet.getLastRow() === 0) {
       sumberSheet.getRange(1, 1, 1, ANNUAL_SHEET_HEADERS.sumber_dana.length).setValues([ANNUAL_SHEET_HEADERS.sumber_dana]);
     }
-    ensureTahunColumn_(sumberSheet, oldYear);
     const addedCodes = {};
+    const newSumberPayloads = [];
 
     oldSumberDana.forEach(s => {
       const codeStr = String(s.code || "").trim();
       if (!codeStr || addedCodes[codeStr]) return;
       const target = (carryOverSilpa && silpaTargetTotals[codeStr]) ? silpaTargetTotals[codeStr] : 0;
       addedCodes[codeStr] = true;
-      addRowData(sumberSheet, {
+      newSumberPayloads.push({
         code: codeStr,
         nama: s.nama || codeStr,
         kodeRekening: s.kodeRekening || "4.2.1.01",
@@ -2152,7 +2176,7 @@ function createNewFiscalYear(newYear, options, adminUsername, adminPassword) {
       silpaPlan.items.forEach(item => {
         if (item.total > 0 && !addedCodes[item.targetCode]) {
           addedCodes[item.targetCode] = true;
-          addRowData(sumberSheet, {
+          newSumberPayloads.push({
             code: item.targetCode,
             nama: item.targetNama,
             kodeRekening: item.kodeRekening || "6.1.1.01",
@@ -2163,27 +2187,28 @@ function createNewFiscalYear(newYear, options, adminUsername, adminPassword) {
         }
       });
     }
+    addRowsBatch_(sumberSheet, newSumberPayloads);
 
-    // 4. Tambahkan (APPEND) Saldo Awal masing-masing SiLPA hasil penggabungan ke anggaran_masuk tahun baru
+    // 4. Tambahkan (BATCH APPEND) Saldo Awal masing-masing SiLPA hasil penggabungan ke anggaran_masuk tahun baru
     const masukSheet = ss.getSheetByName("anggaran_masuk") || ss.insertSheet("anggaran_masuk");
     if (masukSheet.getLastRow() === 0) {
       masukSheet.getRange(1, 1, 1, ANNUAL_SHEET_HEADERS.anggaran_masuk.length).setValues([ANNUAL_SHEET_HEADERS.anggaran_masuk]);
     }
-    ensureTahunColumn_(masukSheet, oldYear);
     if (carryOverSilpa && silpaPlan.items.length > 0) {
-      silpaPlan.items.forEach((item, idx) => {
+      const newMasukPayloads = silpaPlan.items.map((item, idx) => {
         const rincian = item.sources
           .map(src => src.nama + " (Rp " + src.sisa.toLocaleString("id-ID") + ")")
           .join(" + ");
-        addRowData(masukSheet, {
+        return {
           id: "in-silpa-" + cleanYear + "-" + (idx + 1),
           tanggal: cleanYear + "-01-01",
           sumberCode: item.targetCode,
           jumlah: item.total,
           keterangan: "Saldo Awal SiLPA TA " + oldYear + (rincian ? " — Gabungan: " + rincian : ""),
           tahun: cleanYear
-        });
+        };
       });
+      addRowsBatch_(masukSheet, newMasukPayloads);
     }
 
     // 5. Perbarui daftar_tahun (arsipkan tahun lama & aktifkan tahun baru)
@@ -2191,9 +2216,12 @@ function createNewFiscalYear(newYear, options, adminUsername, adminPassword) {
     const regRows = regSheet.getDataRange().getValues();
     for (let i = 1; i < regRows.length; i++) {
       if (String(regRows[i][0]).trim() === String(oldYear)) {
-        regSheet.getRange(i + 1, 2).setValue("arsip");
-        regSheet.getRange(i + 1, 3).setValue(lockPreviousYear ? "true" : "false");
-        regSheet.getRange(i + 1, 5).setValue("Arsip Tutup Buku TA " + oldYear);
+        regSheet.getRange(i + 1, 2, 1, 4).setValues([[
+          "arsip",
+          lockPreviousYear ? "true" : "false",
+          regRows[i][3] || "",
+          "Arsip Tutup Buku TA " + oldYear
+        ]]);
       }
     }
     const todayStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
@@ -2205,6 +2233,12 @@ function createNewFiscalYear(newYear, options, adminUsername, adminPassword) {
     SpreadsheetApp.flush();
     clearAllFiscalCaches(reg.years.concat([{ tahun: cleanYear }]));
 
+    // Kembalikan data awal tahun baru langsung dalam 1x respons agar frontend tidak perlu muat ulang 2x
+    let initialData = null;
+    try {
+      initialData = getSiskeudesData(cleanYear, false);
+    } catch (e) {}
+
     let msg = "Tahun Anggaran " + cleanYear + " berhasil dibuka & diaktifkan tanpa menambah tab sheet (Website Desa otomatis menampilkan TA " + cleanYear + ")!";
     if (carryOverSilpa && sisaSaldoOld > 0) {
       msg += " SiLPA sebesar Rp " + sisaSaldoOld.toLocaleString("id-ID") + " telah digabungkan otomatis ke " + silpaPlan.items.length + " akun SiLPA.";
@@ -2215,6 +2249,7 @@ function createNewFiscalYear(newYear, options, adminUsername, adminPassword) {
       silpa: carryOverSilpa ? sisaSaldoOld : 0,
       silpa_rincian: carryOverSilpa ? silpaPlan.items : [],
       ak_saldo: 0,
+      initial_data: initialData,
       message: msg
     };
   } catch (error) {

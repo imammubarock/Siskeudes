@@ -42,7 +42,7 @@ import {
 } from './data/siskeudesParameters';
 
 // Code-splitting (Lazy Load) untuk tab non-dashboard & komponen berat agar bundle awal ringan
-const FireYearTransition = lazy(() => import('./components/FireYearTransition'));
+import BookYearTransition from './components/BookYearTransition';
 const ReferensiTab = lazy(() => import('./tabs/ReferensiTab'));
 const KasMasukTab = lazy(() => import('./tabs/KasMasukTab'));
 const KegiatanTab = lazy(() => import('./tabs/KegiatanTab'));
@@ -139,21 +139,47 @@ function App() {
     carryOverArusKas: false,
     lockPreviousYear: true
   });
-  const [fireTransition, setFireTransition] = useState({
+  const [bookTransition, setBookTransition] = useState({
     show: false,
     fromYear: '',
     toYear: '',
-    phase: 'burning'
+    phase: 'turning',
+    subtitle: ''
   });
+  const bookTimerRef = useRef([]);
 
-  const finishFireTransition = () => {
-    setFireTransition(prev => ({ ...prev, phase: 'ignited' }));
-    setTimeout(() => {
-      setFireTransition(prev => ({ ...prev, phase: 'fading' }));
-      setTimeout(() => {
-        setFireTransition({ show: false, fromYear: '', toYear: '', phase: 'burning' });
-      }, 700);
-    }, 1900);
+  const clearBookTimers = () => {
+    bookTimerRef.current.forEach((t) => clearTimeout(t));
+    bookTimerRef.current = [];
+  };
+
+  const startBookTransition = (fromYear, toYear, subtitle = '') => {
+    clearBookTimers();
+    setBookTransition({
+      show: true,
+      fromYear: String(fromYear || ''),
+      toYear: String(toYear || ''),
+      phase: 'turning',
+      subtitle
+    });
+  };
+
+  const finishBookTransition = () => {
+    clearBookTimers();
+    setBookTransition(prev => (prev.show ? { ...prev, phase: 'opened' } : prev));
+    const t1 = setTimeout(() => {
+      setBookTransition(prev => (prev.show ? { ...prev, phase: 'fading' } : prev));
+      const t2 = setTimeout(() => {
+        setBookTransition({ show: false, fromYear: '', toYear: '', phase: 'turning', subtitle: '' });
+      }, 360);
+      bookTimerRef.current.push(t2);
+    }, 850);
+    bookTimerRef.current.push(t1);
+  };
+
+  const cancelBookTransition = () => {
+    clearBookTimers();
+    setBookTransition({ show: false, fromYear: '', toYear: '', phase: 'turning', subtitle: '' });
   };
 
   const isViewingArchive = Boolean(selectedYear && activeYear && String(selectedYear) !== String(activeYear));
@@ -366,7 +392,7 @@ function App() {
     });
   };
 
-  const loadAllDataFromSheets = (forceRefresh = false, targetYear = '', customLoadingMsg = '', silentBackground = false) => {
+  const loadAllDataFromSheets = (forceRefresh = false, targetYear = '', customLoadingMsg = '', silentBackground = false, onComplete = null) => {
     // Batalkan request sebelumnya bila user cepat berganti tahun anggaran
     if (activeLoadControllerRef.current) {
       activeLoadControllerRef.current.abort();
@@ -408,7 +434,10 @@ function App() {
       setIsLoading(true);
     }
 
-    if (servedFreshCache) return;
+    if (servedFreshCache) {
+      if (typeof onComplete === 'function') onComplete();
+      return;
+    }
 
     // Lazy-load Arus Kas (includeArusKas = false) agar loading database awal jauh lebih ringan
     const handled = runBackendFunction(
@@ -436,6 +465,7 @@ function App() {
         } finally {
           setIsLoading(false);
           setIsSyncing(false);
+          if (typeof onComplete === 'function') onComplete();
         }
       },
       (error) => {
@@ -443,6 +473,7 @@ function App() {
         triggerNotification("Koneksi gagal: " + error.message, "error");
         setIsLoading(false);
         setIsSyncing(false);
+        if (typeof onComplete === 'function') onComplete();
       },
       { signal: controller.signal }
     );
@@ -884,11 +915,23 @@ function App() {
   const handleSelectViewYear = (yearStr) => {
     const clean = String(yearStr || '').trim();
     if (!clean) return;
+    const prevYear = String(selectedYear || activeYear || '');
+    const isMovingToNewer = prevYear && Number(clean) > Number(prevYear);
+
     setSelectedYear(clean);
     setCurrentPage(1);
     setCurrentPageKegiatan(1);
     setAk_currentPage(1);
-    loadAllDataFromSheets(false, clean, `Memuat data Tahun Anggaran ${clean}...`);
+
+    if (isMovingToNewer) {
+      startBookTransition(prevYear, clean, `Membuka Buku Kas & APBDes TA ${clean}...`);
+      loadAllDataFromSheets(false, clean, `Memuat data Tahun Anggaran ${clean}...`, false, () => {
+        finishBookTransition();
+      });
+    } else {
+      loadAllDataFromSheets(false, clean, `Memuat data Tahun Anggaran ${clean}...`);
+    }
+
     if (String(clean) !== String(activeYear)) {
       triggerNotification(`Menampilkan Arsip TA ${clean} (Mode Baca). Website Desa tetap menampilkan TA ${activeYear}.`);
     } else {
@@ -948,8 +991,12 @@ function App() {
       confirmLines.join('\n'),
       () => {
         setShowTahunModal(false);
-        setFireTransition({ show: true, fromYear: activeYear, toYear: cleanYear, phase: 'burning' });
-        setLoadingMessage(`Mengarsipkan TA ${activeYear} & membuka TA ${cleanYear}...`);
+        startBookTransition(
+          activeYear,
+          cleanYear,
+          `Menyimpan arsip TA ${activeYear}, menggabungkan SiLPA, dan membuka buku TA ${cleanYear}...`
+        );
+        setLoadingMessage(`Menyiapkan Tahun Anggaran ${cleanYear}...`);
         setIsLoading(true);
         const handled = runBackendFunction(
           "createNewFiscalYear",
@@ -960,23 +1007,35 @@ function App() {
               setActiveYear(cleanYear);
               setSelectedYear(cleanYear);
               triggerNotification(response.message);
-              finishFireTransition();
-              loadAllDataFromSheets(true, cleanYear, `Memuat data Tahun Anggaran ${cleanYear}...`);
+              if (response.initial_data && response.initial_data.status === "success") {
+                try {
+                  const wrapped = JSON.stringify({ __cachedAt: Date.now(), data: response.initial_data });
+                  localStorage.setItem(`siskeudes_main_cache_${cleanYear}`, wrapped);
+                  localStorage.setItem('siskeudes_main_cache_active', wrapped);
+                } catch (e) {}
+                applyMainData(response.initial_data);
+                setIsLoading(false);
+                finishBookTransition();
+              } else {
+                loadAllDataFromSheets(true, cleanYear, `Memuat data Tahun Anggaran ${cleanYear}...`, false, () => {
+                  finishBookTransition();
+                });
+              }
             } else {
-              setFireTransition({ show: false, fromYear: '', toYear: '', phase: 'burning' });
+              cancelBookTransition();
               triggerNotification(response ? response.message : "Gagal membuka Tahun Anggaran baru.", "error");
               setIsLoading(false);
             }
           },
           (err) => {
-            setFireTransition({ show: false, fromYear: '', toYear: '', phase: 'burning' });
+            cancelBookTransition();
             triggerNotification("Gagal membuka Tahun Anggaran baru: " + err.message, "error");
             setIsLoading(false);
           }
         );
 
         if (!handled) {
-          // Simulasi lokal bila tidak terhubung GAS (tampilkan efek api terlebih dahulu)
+          // Simulasi lokal bila tidak terhubung GAS
           setTimeout(() => {
             const updatedList = [
               { tahun: cleanYear, status: 'aktif', locked: false, createdAt: new Date().toISOString().split('T')[0], keterangan: `Tahun Anggaran ${cleanYear}` },
@@ -988,8 +1047,8 @@ function App() {
             setIsViewedYearLocked(false);
             setIsLoading(false);
             triggerNotification(`Simulasi: TA ${cleanYear} berhasil dibuka!`);
-            finishFireTransition();
-          }, 1800);
+            finishBookTransition();
+          }, 1200);
         }
       }
     );
@@ -1003,8 +1062,14 @@ function App() {
     const cleanTarget = String(targetYear || '').trim();
     openConfirmModal(
       `Publikasikan TA ${cleanTarget} ke Website Desa?`,
-      `Tab utama Google Sheets akan ditukar menjadi data TA ${cleanTarget} (data TA ${activeYear} disimpan aman ke arsip). Aplikasi ini dan Website Desa akan otomatis menampilkan TA ${cleanTarget}. Lanjutkan?`,
+      `Tahun Anggaran aktif global akan dialihkan ke TA ${cleanTarget} (data TA ${activeYear} tetap tersimpan aman di arsip). Aplikasi ini dan Website Desa akan otomatis menampilkan TA ${cleanTarget}. Lanjutkan?`,
       () => {
+        setShowTahunModal(false);
+        startBookTransition(
+          activeYear,
+          cleanTarget,
+          `Mempublikasikan & membuka Buku TA ${cleanTarget} ke Website Desa...`
+        );
         setLoadingMessage(`Mempublikasikan TA ${cleanTarget} ke Website Desa...`);
         setIsLoading(true);
         const handled = runBackendFunction(
@@ -1013,17 +1078,20 @@ function App() {
           (response) => {
             if (response && response.status === "success") {
               clearFrontendYearCaches();
-              setShowTahunModal(false);
               setActiveYear(cleanTarget);
               setSelectedYear(cleanTarget);
               triggerNotification(response.message);
-              loadAllDataFromSheets(true, cleanTarget, `Menyinkronkan tampilan TA ${cleanTarget}...`);
+              loadAllDataFromSheets(true, cleanTarget, `Menyinkronkan tampilan TA ${cleanTarget}...`, false, () => {
+                finishBookTransition();
+              });
             } else {
+              cancelBookTransition();
               triggerNotification(response ? response.message : "Gagal mengganti Tahun Aktif.", "error");
               setIsLoading(false);
             }
           },
           (err) => {
+            cancelBookTransition();
             triggerNotification("Gagal mempublikasikan Tahun Anggaran: " + err.message, "error");
             setIsLoading(false);
           }
@@ -1033,9 +1101,9 @@ function App() {
           setDaftarTahun(prev => prev.map(y => ({ ...y, status: String(y.tahun) === cleanTarget ? 'aktif' : 'arsip' })));
           setActiveYear(cleanTarget);
           setSelectedYear(cleanTarget);
-          setShowTahunModal(false);
           setIsLoading(false);
           triggerNotification(`Simulasi: TA ${cleanTarget} sekarang menjadi Tahun Aktif!`);
+          finishBookTransition();
         }
       }
     );
@@ -3842,15 +3910,14 @@ function App() {
         formatRupiah={formatRupiah}
       />
 
-      {fireTransition.show && (
-        <Suspense fallback={null}>
-          <FireYearTransition
-            show={fireTransition.show}
-            fromYear={fireTransition.fromYear}
-            toYear={fireTransition.toYear}
-            phase={fireTransition.phase}
-          />
-        </Suspense>
+      {bookTransition.show && (
+        <BookYearTransition
+          show={bookTransition.show}
+          fromYear={bookTransition.fromYear}
+          toYear={bookTransition.toYear}
+          phase={bookTransition.phase}
+          subtitle={bookTransition.subtitle}
+        />
       )}
 
     </div>
