@@ -2434,18 +2434,61 @@ function App() {
       return map[String(bulanStr).toLowerCase()] ?? -1;
     };
 
+    const getTxMonthIndex = (rawTgl) => {
+      if (!rawTgl) return -1;
+      const str = String(rawTgl).trim();
+      if (!str) return -1;
+      // YYYY-MM-DD (hindari pergeseran timezone)
+      const ymd = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      if (ymd) return Number(ymd[2]) - 1;
+      // DD/MM/YYYY atau DD-MM-YYYY
+      const dmy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (dmy) return Number(dmy[2]) - 1;
+      // ISO timestamp dari Google Sheets -> konversi ke bulan lokal browser (WIB)
+      const dt = new Date(str);
+      return isNaN(dt.getTime()) ? -1 : dt.getMonth();
+    };
+
+    // Kumpulkan kegiatan yang sudah dibuatkan SPP / realisasi pada bulan berjalan atau bulan depan
+    const realizedCurrentMonthSet = new Set();
+    const realizedNextMonthSet = new Set();
+
+    (belanjaList || []).forEach((b) => {
+      if (!b || !b.kegiatanId) return;
+      const mIdx = getTxMonthIndex(b.tanggal);
+      if (mIdx === currentMonthIdx) realizedCurrentMonthSet.add(String(b.kegiatanId));
+      if (mIdx === nextMonthIdx) realizedNextMonthSet.add(String(b.kegiatanId));
+    });
+
+    (penyesuaianList || []).forEach((p) => {
+      if (!p || !p.kegiatanId || String(p.tipe || '').toLowerCase() !== 'potong') return;
+      const mIdx = getTxMonthIndex(p.tanggal);
+      if (mIdx === currentMonthIdx) realizedCurrentMonthSet.add(String(p.kegiatanId));
+      if (mIdx === nextMonthIdx) realizedNextMonthSet.add(String(p.kegiatanId));
+    });
+
     const bulanIni = [];
     const bulanDepan = [];
 
     kegiatanList.forEach(keg => {
       const startIdx = getMonthIndex(keg.bulanMulai);
       const endIdx = getMonthIndex(keg.bulanSelesai);
+      if (startIdx === -1 || endIdx === -1) return;
 
-      if (startIdx !== -1 && endIdx !== -1) {
-        if (currentMonthIdx >= startIdx && currentMonthIdx <= endIdx) {
+      // Sembunyikan jika total pagu kegiatan sudah terealisasi 100% (lunas)
+      const pagu = Number(keg.pagu || 0);
+      const totalReal = Number(realisasiKegiatanMap[keg.id] || 0);
+      if (pagu > 0 && totalReal >= pagu) return;
+
+      const kegId = String(keg.id);
+
+      if (currentMonthIdx >= startIdx && currentMonthIdx <= endIdx) {
+        // Jangan tampilkan lagi jika sudah dibuatkan SPP / realisasi pada bulan berjalan
+        if (!realizedCurrentMonthSet.has(kegId)) {
           bulanIni.push(keg);
         }
-        else if (startIdx === nextMonthIdx) {
+      } else if (startIdx === nextMonthIdx) {
+        if (!realizedNextMonthSet.has(kegId)) {
           bulanDepan.push(keg);
         }
       }
@@ -2457,7 +2500,7 @@ function App() {
       namaBulanIni: BULAN_LIST[currentMonthIdx],
       namaBulanDepan: BULAN_LIST[nextMonthIdx]
     };
-  }, [kegiatanList]);
+  }, [kegiatanList, belanjaList, penyesuaianList, realisasiKegiatanMap]);
 
   // Arus Kas Analytics
   const ak_liveJumlah = useMemo(() => {
