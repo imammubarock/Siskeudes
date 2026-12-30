@@ -171,12 +171,21 @@ export function applyGlassTheme({ primaryHex, glassMode, opacityPct, meshId, dar
   const clampedDim = Math.max(0, Math.min(75, Number(bgDim) || 0));
   const dimAlpha = (clampedDim / 100).toFixed(2);
 
-  // Jaga batas aman keterbacaan kartu & bar kaca agar teks selalu tajam di semua latar
+  // Terapkan tingkat transparansi kaca secara nyata & halus mengikuti slider (25%..95% pekat)
   const rawAlpha = clampedPct / 100;
-  const minSurfaceAlpha = hasCustomBg ? 0.88 : 0.8;
-  const alpha = Math.min(0.97, Math.max(minSurfaceAlpha, rawAlpha + 0.08)).toFixed(2);
-  const cardAlpha = Math.min(0.98, Math.max(hasCustomBg ? 0.92 : 0.84, rawAlpha + 0.16)).toFixed(2);
-  const blurPx = Math.round(12 + ((100 - clampedPct) / 75) * 10);
+  const alpha = Math.min(0.96, Math.max(0.24, rawAlpha)).toFixed(2);
+  const cardAlpha = Math.min(0.97, Math.max(0.28, rawAlpha + 0.06)).toFixed(2);
+  const pillAlpha = Math.min(0.95, Math.max(0.45, rawAlpha + 0.14)).toFixed(2);
+  const blurPx = Math.round(10 + ((100 - clampedPct) / 70) * 16);
+
+  // Halo teks tipis otomatis saat kaca makin bening agar tulisan tetap tajam di atas foto/mesh
+  const transparencyFactor = Math.max(0, Math.min(1, (82 - clampedPct) / 57));
+  const haloStrength = glassMode ? Number((transparencyFactor * (hasCustomBg ? 0.92 : 0.65)).toFixed(2)) : 0;
+  const textShadow = haloStrength > 0.08
+    ? (darkMode
+        ? `0 1px 2px rgba(2, 6, 23, ${Math.min(0.95, haloStrength + 0.12).toFixed(2)}), 0 0 8px rgba(2, 6, 23, ${(haloStrength * 0.72).toFixed(2)})`
+        : `0 1px 1px rgba(255, 255, 255, ${Math.min(0.95, haloStrength + 0.12).toFixed(2)}), 0 0 7px rgba(255, 255, 255, ${(haloStrength * 0.78).toFixed(2)})`)
+    : 'none';
 
   const { onPrimary, onPrimaryMuted, readablePrimary } = computeAdaptiveThemeColors(safeHex, Boolean(darkMode));
 
@@ -193,7 +202,9 @@ export function applyGlassTheme({ primaryHex, glassMode, opacityPct, meshId, dar
   root.style.setProperty('--theme-primary-border', hexToRgba(readablePrimary, darkMode ? 0.48 : 0.36));
   root.style.setProperty('--glass-alpha', alpha);
   root.style.setProperty('--glass-card-alpha', cardAlpha);
+  root.style.setProperty('--glass-pill-alpha', pillAlpha);
   root.style.setProperty('--glass-blur', `${blurPx}px`);
+  root.style.setProperty('--glass-text-shadow', textShadow);
 
   if (hasCustomBg) {
     const safeUrl = String(bgImage).replace(/"/g, '\\"');

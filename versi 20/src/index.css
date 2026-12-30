@@ -17,9 +17,11 @@
   --theme-primary-border: rgba(37, 99, 235, 0.28);
   --theme-accent: #f59e0b;
 
-  --glass-alpha: 0.74;
-  --glass-card-alpha: 0.8;
+  --glass-alpha: 0.62;
+  --glass-card-alpha: 0.68;
+  --glass-pill-alpha: 0.76;
   --glass-blur: 18px;
+  --glass-text-shadow: none;
 
   --mesh-c1: #c4b5fd;
   --mesh-c2: #93c5fd;
@@ -241,41 +243,41 @@ body::before {
 [data-glass="true"] .arch-main-content .bg-white.rounded-3xl,
 [data-glass="true"] .arch-main-content .bg-white.rounded-2xl {
   background: rgba(255, 255, 255, var(--glass-card-alpha));
-  backdrop-filter: blur(min(var(--glass-blur), 10px));
-  -webkit-backdrop-filter: blur(min(var(--glass-blur), 10px));
-  border: 1px solid rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(min(var(--glass-blur), 18px)) saturate(160%);
+  -webkit-backdrop-filter: blur(min(var(--glass-blur), 18px)) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
   box-shadow:
-    0 6px 20px rgba(15, 23, 42, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+    0 8px 24px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 /* Hindari double backdrop-filter pada kartu di dalam kartu (penyebab utama lag scroll) */
 [data-glass="true"] .arch-card .bg-white,
 [data-glass="true"] .arch-card .bg-white.rounded-2xl,
 [data-glass="true"] .arch-card .bg-white.rounded-3xl {
-  background: rgba(255, 255, 255, calc(var(--glass-card-alpha) * 0.92));
+  background: rgba(255, 255, 255, calc(var(--glass-card-alpha) * 0.88));
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  border-color: rgba(255, 255, 255, 0.75);
+  border-color: rgba(255, 255, 255, 0.68);
 }
 
-/* Di HP/Tablet (< 1024px), matikan blur per-kartu saat scroll agar mulus 60fps */
+/* Di HP/Tablet (< 1024px), kurangi blur per-kartu saat scroll agar mulus 60fps namun tetap mengikuti transparansi slider */
 @media (max-width: 1023px) {
   [data-glass="true"] .arch-card,
   [data-glass="true"] .arch-main-content > div > .bg-white,
   [data-glass="true"] .arch-main-content .bg-white.rounded-3xl,
   [data-glass="true"] .arch-main-content .bg-white.rounded-2xl {
-    background: rgba(255, 255, 255, min(0.92, calc(var(--glass-card-alpha) + 0.16)));
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+    background: rgba(255, 255, 255, min(0.95, calc(var(--glass-card-alpha) + 0.08)));
+    backdrop-filter: blur(6px) !important;
+    -webkit-backdrop-filter: blur(6px) !important;
   }
   [data-dark="true"][data-glass="true"] .arch-card,
   [data-dark="true"][data-glass="true"] .arch-main-content > div > .bg-white,
   [data-dark="true"][data-glass="true"] .arch-main-content .bg-white.rounded-3xl,
   [data-dark="true"][data-glass="true"] .arch-main-content .bg-white.rounded-2xl {
-    background: rgba(15, 23, 42, min(0.92, calc(var(--glass-card-alpha) + 0.18)));
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+    background: rgba(15, 23, 42, min(0.95, calc(var(--glass-card-alpha) + 0.08)));
+    backdrop-filter: blur(6px) !important;
+    -webkit-backdrop-filter: blur(6px) !important;
   }
 }
 
@@ -353,11 +355,11 @@ body::before {
 }
 
 [data-glass="true"] .arch-page-title {
-  background: rgba(255, 255, 255, max(var(--glass-alpha), 0.88));
-  backdrop-filter: blur(calc(var(--glass-blur) * 0.85)) saturate(150%);
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.85)) saturate(150%);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
-  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04);
+  background: rgba(255, 255, 255, var(--glass-alpha));
+  backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
 }
 
 [data-dark="true"] .arch-page-title {
@@ -366,7 +368,7 @@ body::before {
 }
 
 [data-dark="true"][data-glass="true"] .arch-page-title {
-  background: rgba(15, 23, 42, max(var(--glass-alpha), 0.88));
+  background: rgba(15, 23, 42, var(--glass-alpha));
   border-bottom: 1px solid rgba(255, 255, 255, 0.14);
 }
 
@@ -488,12 +490,12 @@ body::before {
   border: 1px solid #e2e8f0;
 }
 [data-glass="true"] .glass-subcard {
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(255, 255, 255, var(--glass-pill-alpha));
+  border: 1px solid rgba(255, 255, 255, 0.72);
 }
 [data-dark="true"] .glass-subcard {
-  background: rgba(30, 41, 59, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(30, 41, 59, var(--glass-pill-alpha));
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .theme-primary-btn {
@@ -533,17 +535,17 @@ body::before {
   background: rgba(255, 255, 255, 0.26);
 }
 [data-glass="true"] .header-pill {
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, var(--glass-pill-alpha));
   border: 1px solid rgba(148, 163, 184, 0.34);
   color: #0f172a;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
 }
 [data-glass="true"] .header-pill:hover {
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.94);
   border-color: rgba(100, 116, 139, 0.45);
 }
 [data-dark="true"] .header-pill {
-  background: rgba(30, 41, 59, 0.78);
+  background: rgba(30, 41, 59, var(--glass-pill-alpha));
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: #f8fafc;
 }
@@ -996,17 +998,17 @@ body::before {
 }
 
 [data-glass="true"] footer {
-  background: rgba(255, 255, 255, max(var(--glass-alpha), 0.88));
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-top-color: rgba(148, 163, 184, 0.25);
+  background: rgba(255, 255, 255, var(--glass-alpha));
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  border-top-color: rgba(255, 255, 255, 0.55);
 }
 [data-dark="true"] footer {
   background: #0f172a;
   border-top-color: rgba(255, 255, 255, 0.08);
 }
 [data-dark="true"][data-glass="true"] footer {
-  background: rgba(15, 23, 42, max(var(--glass-alpha), 0.88));
+  background: rgba(15, 23, 42, var(--glass-alpha));
   border-top-color: rgba(255, 255, 255, 0.14);
 }
 
@@ -1408,34 +1410,40 @@ body::before {
   color: #ffffff !important;
 }
 
-/* Proteksi opacity minimum Sidebar, Page Title, Footer & Kartu saat Foto Background Custom Aktif */
-[data-custom-bg="true"][data-glass="true"] .arch-sidebar,
-[data-custom-bg="true"][data-glass="true"] .arch-page-title,
-[data-custom-bg="true"][data-glass="true"] footer {
-  background: rgba(255, 255, 255, 0.92) !important;
+/* Halo teks adaptif saat mode Glass bening agar tulisan tetap tajam terbaca meski latar belakang transparan */
+[data-glass="true"] .arch-header,
+[data-glass="true"] .arch-sidebar,
+[data-glass="true"] .arch-page-title,
+[data-glass="true"] .arch-card,
+[data-glass="true"] footer {
+  text-shadow: var(--glass-text-shadow);
 }
-@media (min-width: 1024px) {
-  [data-custom-bg="true"][data-glass="true"] .arch-header {
-    background: rgba(255, 255, 255, 0.92) !important;
-  }
-  [data-dark="true"][data-custom-bg="true"][data-glass="true"] .arch-header {
-    background: rgba(15, 23, 42, 0.92) !important;
-  }
+[data-glass="true"] .theme-primary-btn,
+[data-glass="true"] .arch-nav-item.is-active,
+[data-glass="true"] .header-avatar-badge,
+[data-glass="true"] .header-login-btn,
+[data-glass="true"] .quick-saldo-pill,
+[data-glass="true"] .bca-hero-banner,
+[data-glass="true"] .bca-mobile-header,
+[data-glass="true"] .theme-modal-header {
+  text-shadow: none !important;
 }
-[data-custom-bg="true"][data-glass="true"] .arch-card,
-[data-custom-bg="true"][data-glass="true"] .arch-main-content .bg-white.rounded-2xl,
-[data-custom-bg="true"][data-glass="true"] .arch-main-content .bg-white.rounded-3xl {
-  background: rgba(255, 255, 255, 0.93) !important;
+
+/* Pertahankan latar gelap transparan yang mengikuti slider saat Mode Dark Glass aktif */
+[data-dark="true"][data-glass="true"] .arch-card,
+[data-dark="true"][data-glass="true"] .arch-main-content > div > .bg-white,
+[data-dark="true"][data-glass="true"] .arch-main-content .bg-white.rounded-2xl,
+[data-dark="true"][data-glass="true"] .arch-main-content .bg-white.rounded-3xl {
+  background: rgba(15, 23, 42, var(--glass-card-alpha)) !important;
+  backdrop-filter: blur(min(var(--glass-blur), 18px)) saturate(160%);
+  -webkit-backdrop-filter: blur(min(var(--glass-blur), 18px)) saturate(160%);
 }
-[data-dark="true"][data-custom-bg="true"][data-glass="true"] .arch-sidebar,
-[data-dark="true"][data-custom-bg="true"][data-glass="true"] .arch-page-title,
-[data-dark="true"][data-custom-bg="true"][data-glass="true"] footer {
-  background: rgba(15, 23, 42, 0.92) !important;
-}
-[data-dark="true"][data-custom-bg="true"][data-glass="true"] .arch-card,
-[data-dark="true"][data-custom-bg="true"][data-glass="true"] .arch-main-content .bg-white.rounded-2xl,
-[data-dark="true"][data-custom-bg="true"][data-glass="true"] .arch-main-content .bg-white.rounded-3xl {
-  background: rgba(15, 23, 42, 0.92) !important;
+[data-dark="true"][data-glass="true"] .arch-card .bg-white,
+[data-dark="true"][data-glass="true"] .arch-card .bg-white.rounded-2xl,
+[data-dark="true"][data-glass="true"] .arch-card .bg-white.rounded-3xl {
+  background: rgba(30, 41, 59, calc(var(--glass-card-alpha) * 0.82)) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 @media print {
