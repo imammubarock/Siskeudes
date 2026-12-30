@@ -30,6 +30,17 @@
   --mesh-base: #eceff7;
 
   --civic-card-shadow: 0 4px 20px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04);
+
+  /* Variabel Adaptif Mode HP Clean White (Persis Proyek Keuangan Mobile) */
+  --keu-bca-main: var(--theme-primary, #2563eb);
+  --keu-bca-dark: color-mix(in srgb, var(--theme-primary, #2563eb) 78%, #0f172a);
+  --keu-bca-light: color-mix(in srgb, var(--theme-primary, #2563eb) 72%, #38bdf8);
+  --keu-bca-accent-end: color-mix(in srgb, var(--theme-primary, #2563eb) 58%, #4f46e5);
+  --keu-bca-soft-bg: color-mix(in srgb, var(--theme-primary, #2563eb) 10%, #ffffff);
+  --keu-bca-soft-border: color-mix(in srgb, var(--theme-primary, #2563eb) 24%, #ffffff);
+  --keu-bca-glow: color-mix(in srgb, var(--theme-primary, #2563eb) 42%, transparent);
+  --keu-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --keu-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 /* Preset Latar Mesh Pastel (Light) */
@@ -710,78 +721,86 @@ body::before {
 }
 
 /* =========================================================
-   VERSI MOBILE ALA BCA MOBILE (m-Siskeudes, KHUSUS < 1024px)
+   VERSI MOBILE CLEAN WHITE GAYA PROYEK KEUANGAN / UPJA MOBILE
+   (KHUSUS < 1024px — TAMPILAN DESKTOP >= 1024px 100% UTUH)
    ========================================================= */
-@media (max-width: 1023px) {
-  .bca-mobile-header {
-    background: linear-gradient(135deg, #003571 0%, #0055a5 58%, #006bc8 100%) !important;
-    color: #ffffff !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
-    box-shadow: 0 4px 16px rgba(0, 53, 113, 0.24) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
+.keu-bca-soft-btn {
+  background-color: var(--keu-bca-soft-bg);
+  border: 1px solid var(--keu-bca-soft-border);
+  color: var(--keu-bca-dark);
+  transition: transform 0.18s var(--keu-spring), background-color 0.2s ease;
+}
+.keu-bca-soft-btn:active {
+  transform: scale(0.92);
+}
+[data-dark="true"] .keu-bca-soft-btn {
+  background-color: rgba(30, 41, 59, 0.9);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f1f5f9;
+}
 
-  [data-dark="true"] .bca-mobile-header {
-    background: linear-gradient(135deg, #061b38 0%, #0a2d5c 60%, #0e3d78 100%) !important;
-    border-bottom: 1px solid rgba(147, 197, 253, 0.16) !important;
-  }
+.keu-bca-brand-dark { color: var(--keu-bca-dark); }
+.keu-bca-brand-light { color: var(--keu-bca-light); }
+[data-dark="true"] .keu-bca-brand-dark { color: #f8fafc; }
 
-  .bca-mobile-header .header-brand-text {
-    color: #ffffff !important;
+/* Tombol ThemeSwitcher adaptif (Kompak Soft-Btn di HP, Header Pill di Desktop) */
+.theme-switcher-trigger {
+  background-color: var(--keu-bca-soft-bg);
+  border: 1px solid var(--keu-bca-soft-border);
+  color: var(--keu-bca-dark);
+}
+[data-dark="true"] .theme-switcher-trigger {
+  background-color: rgba(30, 41, 59, 0.9);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f1f5f9;
+}
+@media (min-width: 1024px) {
+  .theme-switcher-trigger {
+    background: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    color: var(--theme-on-primary);
   }
-
-  .bca-mobile-header .header-sub-text {
-    color: rgba(219, 234, 254, 0.85) !important;
+  .theme-switcher-trigger:hover {
+    background: rgba(255, 255, 255, 0.26);
   }
-
-  .bca-mobile-header .header-pill {
-    background: rgba(255, 255, 255, 0.15) !important;
-    border: 1px solid rgba(255, 255, 255, 0.24) !important;
-    color: #ffffff !important;
-    box-shadow: none !important;
+  [data-glass="true"] .theme-switcher-trigger {
+    background: rgba(255, 255, 255, var(--glass-pill-alpha));
+    border: 1px solid rgba(148, 163, 184, 0.34);
+    color: #0f172a;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
   }
-
-  .bca-mobile-header .header-pill:hover,
-  .bca-mobile-header .header-pill:active {
-    background: rgba(255, 255, 255, 0.26) !important;
+  [data-glass="true"] .theme-switcher-trigger:hover {
+    background: rgba(255, 255, 255, 0.94);
+  }
+  [data-dark="true"] .theme-switcher-trigger {
+    background: rgba(30, 41, 59, var(--glass-pill-alpha));
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #f8fafc;
+  }
+  [data-dark="true"] .theme-switcher-trigger:hover {
+    background: rgba(51, 65, 85, 0.9);
   }
 }
 
-/* Lampu Indikator Hijau Ikonik ala BCA mobile */
-.bca-indicator-shell {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.18);
-  border: 1.5px solid rgba(255, 255, 255, 0.65);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
-}
-
-.bca-indicator-dot {
-  width: 11px;
-  height: 11px;
+/* Lampu Indikator Status Kotak Rounded Khas Proyek Keuangan / UPJA Mobile */
+.keu-status-lamp {
+  width: 10px;
+  height: 10px;
   border-radius: 3px;
-  transition: background-color 0.25s ease, box-shadow 0.25s ease;
+  background: linear-gradient(145deg, #8ee000, #66b800);
+  box-shadow: 0 0 0 2.5px rgba(118, 200, 0, 0.22);
+  display: inline-block;
+  flex-shrink: 0;
+  transition: transform 0.2s var(--keu-spring);
 }
-
-.bca-indicator-dot.is-green {
-  background: radial-gradient(circle at 35% 35%, #bbf7d0 0%, #22c55e 52%, #15803d 100%);
-  box-shadow: 0 0 8px rgba(74, 222, 128, 0.9), inset 0 1px 1px rgba(255, 255, 255, 0.7);
-}
-
-.bca-indicator-dot.is-amber {
-  background: radial-gradient(circle at 35% 35%, #fef08a 0%, #f59e0b 55%, #b45309 100%);
-  box-shadow: 0 0 8px rgba(251, 191, 36, 0.9);
+.keu-status-lamp.is-amber {
+  background: linear-gradient(145deg, #fde047, #f59e0b);
+  box-shadow: 0 0 0 2.5px rgba(245, 158, 11, 0.28);
   animation: bcaLampBlink 0.9s ease-in-out infinite;
 }
-
-.bca-indicator-dot.is-red {
-  background: radial-gradient(circle at 35% 35%, #fecdd3 0%, #ef4444 55%, #b91c1c 100%);
-  box-shadow: 0 0 8px rgba(248, 113, 113, 0.9);
+.keu-status-lamp.is-red {
+  background: linear-gradient(145deg, #fb7185, #e11d48);
+  box-shadow: 0 0 0 2.5px rgba(225, 29, 72, 0.28);
 }
 
 @keyframes bcaLampBlink {
@@ -789,212 +808,300 @@ body::before {
   50% { opacity: 0.45; transform: scale(0.9); }
 }
 
-/* Hero Biru Gradient & Kartu Saldo ala m-BCA */
-.bca-hero-banner {
-  background: linear-gradient(160deg, #003b7a 0%, #0058a8 52%, #0074cc 100%);
-  color: #ffffff;
-  border-radius: 1.35rem;
-  box-shadow: 0 10px 26px rgba(0, 61, 122, 0.26);
+/* Banner Saldo Kas Gradient Gaya Proyek Keuangan / UPJA Mobile */
+.keu-bca-banner {
+  background: linear-gradient(100deg, var(--keu-bca-light) 0%, var(--keu-bca-main) 52%, var(--keu-bca-accent-end) 100%);
+  box-shadow: 0 12px 26px -10px var(--keu-bca-glow);
   position: relative;
   overflow: hidden;
+  transition: transform 0.24s var(--keu-spring), box-shadow 0.24s ease;
 }
-
-[data-dark="true"] .bca-hero-banner {
-  background: linear-gradient(160deg, #071e3f 0%, #0c356a 55%, #114c8f 100%);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
-  border: 1px solid rgba(147, 197, 253, 0.18);
-}
-
-.bca-hero-banner::before {
-  content: '';
+.keu-bca-banner::after {
+  content: "";
   position: absolute;
-  top: -42px;
-  right: -36px;
-  width: 155px;
-  height: 155px;
-  border-radius: 999px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.16) 0%, transparent 70%);
+  inset: 0;
+  background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.16) 48%, transparent 72%);
+  transform: translateX(-120%);
+  animation: keuBannerSheen 5.5s ease-in-out infinite;
   pointer-events: none;
 }
 
-.bca-hero-banner::after {
-  content: '';
-  position: absolute;
-  bottom: -55px;
-  left: -30px;
-  width: 165px;
-  height: 165px;
-  border-radius: 999px;
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.22) 0%, transparent 70%);
-  pointer-events: none;
+@keyframes keuBannerSheen {
+  0%, 75%, 100% { transform: translateX(-120%); }
+  35% { transform: translateX(120%); }
 }
 
-/* Kotak Menu Ikon Grid Khas BCA mobile (Squircle 3D Glossy Ringan) */
-.bca-menu-tile {
+/* Grid Ikon Squircle 4x2 Gaya Proyek Keuangan / UPJA Mobile */
+.keu-bca-tile {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
   gap: 6px;
-  padding: 6px 2px;
-  border-radius: 0.9rem;
-  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+  user-select: none;
   -webkit-tap-highlight-color: transparent;
+  opacity: 0;
+  transform: translateY(10px) scale(0.96);
+  animation: keuTileIn 0.36s var(--keu-ease-out) forwards;
+}
+.keu-bca-tile:nth-child(1) { animation-delay: 0.02s; }
+.keu-bca-tile:nth-child(2) { animation-delay: 0.05s; }
+.keu-bca-tile:nth-child(3) { animation-delay: 0.08s; }
+.keu-bca-tile:nth-child(4) { animation-delay: 0.11s; }
+.keu-bca-tile:nth-child(5) { animation-delay: 0.14s; }
+.keu-bca-tile:nth-child(6) { animation-delay: 0.17s; }
+.keu-bca-tile:nth-child(7) { animation-delay: 0.20s; }
+.keu-bca-tile:nth-child(8) { animation-delay: 0.23s; }
+
+@keyframes keuTileIn {
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
-.bca-menu-tile:active {
-  transform: scale(0.92);
-}
-
-.bca-menu-icon-box {
-  width: 52px;
-  height: 52px;
-  border-radius: 15px;
-  background: linear-gradient(150deg, #0a6ed1 0%, #004e9a 62%, #003875 100%);
-  color: #ffffff;
+.keu-bca-squircle {
+  width: 60px;
+  height: 60px;
+  border-radius: 26%;
+  background: linear-gradient(150deg, var(--keu-bca-light) 0%, var(--keu-bca-main) 56%, var(--keu-bca-dark) 100%);
+  box-shadow:
+    0 10px 18px -8px var(--keu-bca-glow),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.35),
+    inset 0 -3px 6px rgba(15, 23, 42, 0.2);
   display: flex;
   align-items: center;
   justify-content: center;
+  color: #ffffff;
   position: relative;
-  box-shadow:
-    0 6px 14px rgba(0, 78, 154, 0.28),
-    inset 0 1px 1px rgba(255, 255, 255, 0.38);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  transition: transform 0.22s var(--keu-spring), box-shadow 0.22s ease, filter 0.2s ease;
+}
+.keu-bca-tile:active .keu-bca-squircle {
+  transform: scale(0.9);
+  box-shadow: 0 4px 10px -4px var(--keu-bca-glow);
+  filter: brightness(0.96);
 }
 
-.bca-menu-icon-box.tone-sky {
-  background: linear-gradient(150deg, #0284c7 0%, #0369a1 62%, #075985 100%);
-  box-shadow: 0 6px 14px rgba(2, 132, 199, 0.26), inset 0 1px 1px rgba(255, 255, 255, 0.36);
-}
-
-.bca-menu-icon-box.tone-teal {
-  background: linear-gradient(150deg, #0d9488 0%, #0f766e 62%, #115e59 100%);
-  box-shadow: 0 6px 14px rgba(13, 148, 136, 0.26), inset 0 1px 1px rgba(255, 255, 255, 0.36);
-}
-
-.bca-menu-icon-box.tone-indigo {
-  background: linear-gradient(150deg, #2563eb 0%, #1d4ed8 62%, #1e3a8a 100%);
-  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.26), inset 0 1px 1px rgba(255, 255, 255, 0.36);
-}
-
-.bca-menu-icon-box.tone-amber {
-  background: linear-gradient(150deg, #0058a8 0%, #004488 65%, #002f63 100%);
-  box-shadow: 0 6px 14px rgba(0, 68, 136, 0.28), inset 0 1px 1px rgba(255, 255, 255, 0.38);
-}
-
-.bca-menu-label {
-  font-size: 10.5px;
-  line-height: 1.2;
+.keu-bca-label {
+  font-size: 11px;
   font-weight: 700;
-  color: #0f294a;
+  color: #1e293b;
   text-align: center;
-  max-width: 74px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
 }
-
-[data-dark="true"] .bca-menu-label {
+[data-dark="true"] .keu-bca-label {
   color: #e2e8f0;
 }
 
-/* Bottom Navigation Bar ala BCA mobile dengan Tombol Tengah Bulat Menonjol */
-.bca-bottom-nav {
+/* Kartu Ringkas Clean White (Grid 2x2) */
+.keu-mini-card {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 11px;
+  border-radius: 15px;
   background: #ffffff;
-  border-top: 1px solid #dbe4f0;
-  box-shadow: 0 -4px 18px rgba(0, 53, 113, 0.08);
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 4px 12px -6px rgba(15, 23, 42, 0.08);
+  transition: transform 0.2s var(--keu-spring), border-color 0.2s ease;
+}
+.keu-mini-card:active {
+  transform: scale(0.96);
+  border-color: var(--keu-bca-main);
+}
+[data-dark="true"] .keu-mini-card {
+  background: rgba(15, 23, 42, 0.9);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.keu-mobile-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  box-shadow: 0 4px 14px -8px rgba(15, 23, 42, 0.08);
+}
+[data-dark="true"] .keu-mobile-card {
+  background: #131c2e;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Sub-Page Header Bar Sticky (‹ Beranda | Judul | +) */
+.keu-subpage-bar {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid #eef2f6;
+  box-shadow: 0 4px 14px -10px rgba(15, 23, 42, 0.14);
+}
+[data-dark="true"] .keu-subpage-bar {
+  background: rgba(15, 23, 42, 0.95);
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+[data-dark="true"] .keu-subpage-bar span {
+  color: #f8fafc;
+}
+
+/* Bottom Navigation Bar Putih Bersih + Tombol Squircle Melayang */
+.jc-bottom-nav {
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid #e2e8f0;
+  box-shadow: 0 -6px 24px -10px rgba(15, 23, 42, 0.12);
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
-
-[data-glass="true"] .bca-bottom-nav {
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(14px) saturate(150%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
-  border-top: 1px solid rgba(255, 255, 255, 0.85);
+[data-dark="true"] .jc-bottom-nav {
+  background: rgba(15, 23, 42, 0.97);
+  border-top-color: rgba(255, 255, 255, 0.12);
 }
 
-[data-dark="true"] .bca-bottom-nav {
-  background: #0b1628;
-  border-top: 1px solid rgba(147, 197, 253, 0.14);
-  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.45);
-}
-
-.bca-nav-item {
+.jc-bnav-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 6px 2px 7px;
-  min-height: 56px;
-  color: #64748b;
-  font-size: 10px;
-  font-weight: 600;
-  position: relative;
-  transition: color 0.15s ease, transform 0.14s ease;
-}
-
-[data-dark="true"] .bca-nav-item {
+  gap: 3px;
+  padding: 7px 2px;
   color: #94a3b8;
+  font-size: 10px;
+  font-weight: 700;
+  transition: color 0.2s ease, transform 0.22s var(--keu-spring);
 }
-
-.bca-nav-item:active {
-  transform: scale(0.92);
-}
-
-.bca-nav-item.is-active {
-  color: #0055a5;
+.jc-bnav-btn.is-active {
+  color: var(--keu-bca-main);
   font-weight: 800;
 }
-
-[data-dark="true"] .bca-nav-item.is-active {
-  color: #60a5fa;
+[data-dark="true"] .jc-bnav-btn.is-active {
+  color: var(--theme-primary-readable);
+}
+.jc-bnav-btn:active {
+  transform: scale(0.9);
 }
 
-.bca-nav-item.is-active::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 26%;
-  right: 26%;
-  height: 3px;
-  border-radius: 0 0 999px 999px;
-  background: #0055a5;
-}
-
-[data-dark="true"] .bca-nav-item.is-active::before {
-  background: #60a5fa;
-}
-
-/* Tombol Tengah Menonjol ala QRIS di BCA mobile */
-.bca-center-fab-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  padding-bottom: 6px;
-  position: relative;
-}
-
-.bca-center-fab {
-  width: 52px;
-  height: 52px;
-  margin-top: -22px;
-  border-radius: 16px;
-  background: linear-gradient(145deg, #0074cc 0%, #00509e 58%, #003571 100%);
+.jc-center-fab {
+  width: 56px;
+  height: 56px;
+  border-radius: 26%;
+  background: linear-gradient(150deg, var(--keu-bca-light) 0%, var(--keu-bca-main) 58%, var(--keu-bca-dark) 100%);
+  border: 4px solid #ffffff;
   color: #ffffff;
-  border: 3px solid #ffffff;
-  box-shadow: 0 6px 16px rgba(0, 74, 153, 0.38);
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transform: translateY(-16px);
+  box-shadow: 0 10px 22px -6px var(--keu-bca-glow);
+  transition: transform 0.24s var(--keu-spring), box-shadow 0.24s ease;
+}
+.jc-center-fab:active {
+  transform: translateY(-14px) scale(0.9);
+}
+[data-dark="true"] .jc-center-fab {
+  border-color: #0f172a;
 }
 
-[data-dark="true"] .bca-center-fab {
-  border-color: #0b1628;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+/* Override khusus HP (< 1024px): Kanvas Putih Bersih, Top Bar Putih Bersih, Kartu Rapi, Pop-up Bottom Sheet */
+@media (max-width: 1023.98px) {
+  html:not([data-dark="true"]),
+  html:not([data-dark="true"]) body {
+    background: #ffffff !important;
+    background-image: none !important;
+  }
+  html:not([data-dark="true"]) body::before {
+    opacity: 0 !important;
+  }
+  html[data-dark="true"],
+  html[data-dark="true"] body {
+    background: #0b1120 !important;
+  }
+  html[data-dark="true"] body::before {
+    opacity: 0 !important;
+  }
+
+  .bca-mobile-header {
+    background: rgba(255, 255, 255, 0.96) !important;
+    color: #0f172a !important;
+    border-bottom: 1px solid #eef2f6 !important;
+    box-shadow: 0 2px 10px -6px rgba(15, 23, 42, 0.1) !important;
+    backdrop-filter: blur(14px) !important;
+    -webkit-backdrop-filter: blur(14px) !important;
+    text-shadow: none !important;
+  }
+  [data-dark="true"] .bca-mobile-header {
+    background: rgba(15, 23, 42, 0.96) !important;
+    color: #f8fafc !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+  }
+
+  /* Di HP, matikan text-shadow glass agar tampilan Clean White sangat tajam & ringan */
+  [data-glass="true"] .arch-card,
+  [data-glass="true"] .arch-page-title,
+  [data-glass="true"] footer {
+    text-shadow: none !important;
+  }
+  html:not([data-dark="true"]) .arch-card,
+  html:not([data-dark="true"]) .arch-main-content > div > .bg-white,
+  html:not([data-dark="true"]) .arch-main-content .bg-white.rounded-2xl,
+  html:not([data-dark="true"]) .arch-main-content .bg-white.rounded-3xl {
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: 0 4px 14px -8px rgba(15, 23, 42, 0.08) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  html[data-dark="true"] .arch-card,
+  html[data-dark="true"] .arch-main-content > div > .bg-white,
+  html[data-dark="true"] .arch-main-content .bg-white.rounded-2xl,
+  html[data-dark="true"] .arch-main-content .bg-white.rounded-3xl {
+    background: #131c2e !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  html:not([data-dark="true"]) .arch-page-title {
+    background: #f8fafc !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    backdrop-filter: none !important;
+  }
+  html[data-dark="true"] .arch-page-title {
+    background: #0f172a !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+    backdrop-filter: none !important;
+  }
+
+  /* Quick Saldo Pill di Mobile pakai warna tema */
+  .quick-saldo-pill {
+    background: linear-gradient(135deg, var(--keu-bca-main) 0%, var(--keu-bca-dark) 100%) !important;
+    color: #ffffff !important;
+  }
+
+  /* Ringkasan footer HP lebih ramping */
+  footer {
+    padding-top: 0.75rem !important;
+    padding-bottom: 0.75rem !important;
+    margin-top: 1rem !important;
+  }
 }
 
-.bca-center-fab:active {
-  transform: scale(0.92);
+/* Luxury Mobile Bottom Sheet & Compact Sub-Page Cards (< 768px) */
+@media (max-width: 767.98px) {
+  .modal-surface:not(.keu-mobile-sheet) {
+    border-radius: 1.5rem !important;
+    max-height: 88vh !important;
+    overflow-y: auto;
+  }
+  .arch-main-content {
+    padding-left: 0.875rem !important;
+    padding-right: 0.875rem !important;
+    padding-top: 0.75rem !important;
+  }
+  .arch-main-content .arch-card {
+    border-radius: 1rem !important;
+  }
+  .keu-bca-banner,
+  .keu-bca-banner * {
+    text-shadow: none !important;
+  }
 }
 
 [data-glass="true"] footer {
@@ -1346,11 +1453,17 @@ body::before {
 .theme-primary-btn * {
   color: var(--theme-on-primary) !important;
 }
+.keu-bca-banner .text-white,
 .bca-hero-banner .text-white,
-.bca-mobile-header .text-white,
 .theme-modal-header,
 .theme-modal-header * {
   color: #ffffff !important;
+}
+@media (min-width: 1024px) {
+  .arch-header .keu-bca-soft-btn {
+    background-color: rgba(255, 255, 255, 0.92);
+    border-color: rgba(255, 255, 255, 0.92);
+  }
 }
 
 /* 6. Proteksi Permukaan & Ketajaman Teks Khusus Mode Glass (Terang, Gelap & Foto Background) */

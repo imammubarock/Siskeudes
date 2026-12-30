@@ -2704,6 +2704,9 @@ function App() {
   const handleSelectNavTab = (tabId) => {
     setActiveTab(tabId);
     setMobileSidebarOpen(false);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
   };
 
   const handleDashboardQuickAction = (type) => {
@@ -2814,31 +2817,13 @@ function App() {
         </div>
       )}
 
-      {/* TOP NAVBAR (DESKTOP: SOFT FROSTED GLASS | MOBILE: ALA BCA MOBILE) */}
-      <header className="arch-header bca-mobile-header fixed top-0 left-0 right-0 h-[58px] lg:h-[62px] z-40 flex items-center print:hidden">
-        {/* Left Brand Area (Desktop) + Back Button / m-Siskeudes Brand (Mobile) */}
-        <div className={`h-full flex items-center justify-between px-3 lg:px-4 transition-all duration-200 shrink-0 ${sidebarCollapsed ? 'lg:w-[72px] lg:justify-center' : 'lg:w-[260px]'}`}>
-          {/* Mobile Sub-page Back Button khas BCA mobile */}
-          {activeTab !== 'dashboard' && (
-            <button
-              type="button"
-              onClick={() => handleSelectNavTab('dashboard')}
-              className="lg:hidden flex items-center gap-1.5 pr-2 py-1 rounded-xl text-white active:scale-95 transition-transform min-w-0 max-w-[180px]"
-              aria-label="Kembali ke Beranda"
-            >
-              <span className="w-8 h-8 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" />
-                </svg>
-              </span>
-              <span className="text-sm font-extrabold truncate">{currentPageMeta.title}</span>
-            </button>
-          )}
-
-          {/* Brand Utama (Selalu tampil di Desktop; di Mobile hanya saat Beranda) */}
-          <div className={`flex items-center space-x-2.5 min-w-0 ${activeTab !== 'dashboard' ? 'hidden lg:flex' : 'flex'} ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
+      {/* TOP NAVBAR (DESKTOP: SOFT FROSTED GLASS | MOBILE: CLEAN WHITE GAYA PROYEK KEUANGAN) */}
+      <header className="arch-header bca-mobile-header fixed top-0 left-0 right-0 h-[56px] lg:h-[62px] z-40 flex items-center print:hidden">
+        {/* Left Brand Area (Desktop: Siskeudes v5.0 | Mobile: SISKEUDES mobile Clean White) */}
+        <div className={`h-full flex items-center justify-between px-3.5 lg:px-4 transition-all duration-200 shrink-0 ${sidebarCollapsed ? 'lg:w-[72px] lg:justify-center' : 'lg:w-[260px]'}`}>
+          <div className={`flex items-center space-x-2 lg:space-x-2.5 min-w-0 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
             {profilDesa.logo_desa ? (
-              <div className="w-8 h-8 rounded-xl bg-white/90 border border-white/90 p-0.5 flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
+              <div className="w-8 h-8 rounded-xl keu-bca-soft-btn lg:bg-white/90 lg:border-white/90 p-1 lg:p-0.5 flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
                 <img src={profilDesa.logo_desa} alt="Logo Desa" className="w-full h-full object-contain" />
               </div>
             ) : (
@@ -2848,10 +2833,11 @@ function App() {
                 </svg>
               </div>
             )}
-            <div className="leading-none truncate">
-              <span className="lg:hidden text-[15px] font-black tracking-tight header-brand-text">m-Siskeudes</span>
+            <div className="leading-none truncate flex items-baseline gap-1">
+              <span className="lg:hidden text-[15px] sm:text-[17px] font-black tracking-tight keu-bca-brand-dark">SISKEUDES</span>
+              <span className="lg:hidden text-[11.5px] sm:text-[13px] font-medium italic keu-bca-brand-light">mobile</span>
               <span className="hidden lg:inline text-base lg:text-lg font-extrabold tracking-tight header-brand-text">Siskeudes</span>
-              <span className="hidden sm:inline-block ml-1.5 text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-md header-version-badge align-middle">v5.0</span>
+              <span className="hidden lg:inline-block ml-1 text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-md header-version-badge align-middle">v5.0</span>
             </div>
           </div>
 
@@ -2870,11 +2856,11 @@ function App() {
         </div>
 
         {/* Center & Right Header Controls */}
-        <div className="flex-1 h-full flex items-center justify-between px-2 sm:px-3 md:px-5 gap-1.5 sm:gap-2 min-w-0">
-          {/* Quick Inline Menu Pills */}
-          <div className="flex items-center gap-1.5 md:gap-2 overflow-x-auto no-scrollbar">
-            {/* Pemilih Tahun Anggaran */}
-            <div className={`header-pill flex items-center space-x-1 px-2 sm:px-2.5 py-1 rounded-xl transition-colors shrink-0 ${activeTab !== 'dashboard' ? 'hidden sm:flex' : 'flex'}`}>
+        <div className="flex-1 h-full flex items-center justify-end lg:justify-between px-3 lg:px-5 gap-1.5 sm:gap-2 min-w-0">
+          {/* Desktop Quick Inline Menu Pills */}
+          <div className="hidden lg:flex items-center gap-1.5 md:gap-2 overflow-x-auto no-scrollbar">
+            {/* Pemilih Tahun Anggaran (Desktop) */}
+            <div className="header-pill flex items-center space-x-1 px-2.5 py-1 rounded-xl transition-colors shrink-0">
               <span className="text-[10px] font-extrabold uppercase header-ta-label tracking-wider">TA</span>
               <select
                 value={selectedYear}
@@ -2891,7 +2877,7 @@ function App() {
             </div>
 
             {isSyncing && (
-              <span className="hidden sm:inline-flex items-center header-pill text-[11px] font-semibold px-2.5 py-1 rounded-xl shrink-0">
+              <span className="inline-flex items-center header-pill text-[11px] font-semibold px-2.5 py-1 rounded-xl shrink-0">
                 <svg className="animate-spin -ml-0.5 mr-1.5 h-3 w-3 theme-primary-text" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -2904,21 +2890,21 @@ function App() {
               <>
                 <button
                   onClick={handleOpenTahunModal}
-                  className="hidden md:inline-flex items-center space-x-1.5 header-pill font-semibold text-xs px-3 py-1 rounded-xl transition-colors shrink-0"
+                  className="inline-flex items-center space-x-1.5 header-pill font-semibold text-xs px-3 py-1 rounded-xl transition-colors shrink-0"
                   title="Buka Tahun Anggaran Baru, Tutup Buku, dan Sinkronisasi Website Desa"
                 >
                   <span>📅</span> <span>Tahun</span>
                 </button>
                 <button
                   onClick={handleSyncRapbdesAll}
-                  className="hidden md:inline-flex items-center space-x-1.5 header-pill font-semibold text-xs px-3 py-1 rounded-xl transition-colors shrink-0"
+                  className="inline-flex items-center space-x-1.5 header-pill font-semibold text-xs px-3 py-1 rounded-xl transition-colors shrink-0"
                   title="Sinkronkan manual data TA 2026 ke sheet 'all' Spreadsheet RAPBDes 2027"
                 >
                   <span>🔄</span> <span>Sync RAPBDes</span>
                 </button>
                 <button
                   onClick={() => { setTempProfil({ ...profilDesa }); setShowProfilModal(true); }}
-                  className="hidden md:inline-flex items-center space-x-1.5 header-pill font-semibold text-xs px-3 py-1 rounded-xl transition-colors shrink-0"
+                  className="inline-flex items-center space-x-1.5 header-pill font-semibold text-xs px-3 py-1 rounded-xl transition-colors shrink-0"
                 >
                   <span>⚙️</span> <span>Profil Desa</span>
                 </button>
@@ -2926,13 +2912,13 @@ function App() {
             )}
           </div>
 
-          {/* Right Lampu Indikator m-BCA (Mobile), Theme Switcher, User Profile & Auth Control */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Lampu Indikator Status Koneksi Ikonik ala BCA mobile */}
+          {/* Right Controls: Mobile Clean White Controls + Desktop Profile & Auth */}
+          <div className="flex items-center gap-1 lg:gap-2 shrink-0">
+            {/* Lampu Status Hijau Kotak Rounded Khas KEUDES/UPJA Mobile */}
             <button
               type="button"
               onClick={() => setShowBcaInfoSaldo(true)}
-              className="lg:hidden bca-indicator-shell active:scale-90 transition-transform"
+              className="lg:hidden flex items-center justify-center p-1 active:scale-90 transition-transform"
               title={
                 isSyncing
                   ? 'Sedang sinkronisasi database...'
@@ -2943,10 +2929,35 @@ function App() {
               aria-label="Indikator Status & Info Saldo"
             >
               <span
-                className={`bca-indicator-dot ${
-                  isSyncing ? 'is-amber' : (isViewingArchive || isViewedYearLocked) ? 'is-red' : 'is-green'
+                className={`keu-status-lamp ${
+                  isSyncing ? 'is-amber' : (isViewingArchive || isViewedYearLocked) ? 'is-red' : ''
                 }`}
               />
+            </button>
+
+            {/* Pemilih Tahun Anggaran Kompak (Mobile) */}
+            <select
+              value={selectedYear}
+              onChange={(e) => handleSelectViewYear(e.target.value)}
+              aria-label="Pilih Tahun Anggaran HP"
+              className="lg:hidden h-7 px-1.5 rounded-lg keu-bca-soft-btn text-[10.5px] font-extrabold font-mono outline-none cursor-pointer"
+            >
+              {daftarTahun.map((item) => (
+                <option key={item.tahun} value={item.tahun} className="text-slate-900 bg-white font-bold">
+                  TA {item.tahun}{item.locked ? ' 🔒' : ''}
+                </option>
+              ))}
+            </select>
+
+            {/* Toggle Dark Mode Cepat (Mobile, persis KEUDES mobile) */}
+            <button
+              type="button"
+              onClick={() => setDarkMode(v => !v)}
+              className="lg:hidden w-7 h-7 rounded-lg keu-bca-soft-btn flex items-center justify-center text-[11px]"
+              title={darkMode ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap'}
+              aria-label="Toggle Dark Mode"
+            >
+              {darkMode ? '☀️' : '🌙'}
             </button>
 
             <ThemeSwitcher
@@ -2958,7 +2969,8 @@ function App() {
               setDarkMode={setDarkMode}
             />
 
-            <div className="hidden sm:flex items-center space-x-2 pl-2 border-l border-white/25 lg:border-slate-400/35">
+            {/* Desktop User Profile */}
+            <div className="hidden lg:flex items-center space-x-2 pl-2 border-l border-slate-400/35">
               <div className="w-8 h-8 rounded-full header-avatar-badge font-black text-xs flex items-center justify-center shrink-0">
                 {isAdmin ? 'AD' : 'PB'}
               </div>
@@ -2969,19 +2981,47 @@ function App() {
             </div>
 
             {isAdmin ? (
-              <button
-                onClick={handleLogoutAdmin}
-                className="header-pill hover:!bg-rose-600 hover:!text-white font-bold text-xs px-2.5 sm:px-3 py-1.5 rounded-xl transition-colors flex items-center space-x-1"
-              >
-                <span>Keluar</span>
-              </button>
+              <>
+                {/* Mobile Logout Icon Button (Persis KEUDES mobile) */}
+                <button
+                  type="button"
+                  onClick={handleLogoutAdmin}
+                  className="lg:hidden w-7 h-7 rounded-lg keu-bca-soft-btn hover:bg-rose-50 hover:text-rose-600 flex items-center justify-center"
+                  title="Keluar Admin"
+                  aria-label="Keluar Admin"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                  </svg>
+                </button>
+                {/* Desktop Logout Pill */}
+                <button
+                  onClick={handleLogoutAdmin}
+                  className="hidden lg:flex header-pill hover:!bg-rose-600 hover:!text-white font-bold text-xs px-3 py-1.5 rounded-xl transition-colors items-center space-x-1"
+                >
+                  <span>Keluar</span>
+                </button>
+              </>
             ) : (
-              <button
-                onClick={() => { setLoginInputUsername(''); setLoginInputPassword(''); setShowLoginModal(true); }}
-                className="header-login-btn font-bold text-xs px-2.5 sm:px-3.5 py-1.5 rounded-xl flex items-center space-x-1.5 shadow-xs"
-              >
-                <Icons.Lock /> <span className="hidden xs:inline sm:inline">Masuk</span><span className="hidden md:inline"> Admin</span>
-              </button>
+              <>
+                {/* Mobile Login Icon Button */}
+                <button
+                  type="button"
+                  onClick={() => { setLoginInputUsername(''); setLoginInputPassword(''); setShowLoginModal(true); }}
+                  className="lg:hidden h-7 px-2 rounded-lg theme-primary-btn font-extrabold text-[10.5px] flex items-center gap-1 shadow-xs"
+                  title="Masuk Admin"
+                >
+                  <Icons.Lock />
+                  <span>Masuk</span>
+                </button>
+                {/* Desktop Login Button */}
+                <button
+                  onClick={() => { setLoginInputUsername(''); setLoginInputPassword(''); setShowLoginModal(true); }}
+                  className="hidden lg:flex header-login-btn font-bold text-xs px-3.5 py-1.5 rounded-xl items-center space-x-1.5 shadow-xs"
+                >
+                  <Icons.Lock /> <span>Masuk Admin</span>
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -3108,10 +3148,54 @@ function App() {
       </aside>
 
       {/* MAIN CONTENT SHELL (OFFSET BY TOPBAR + SIDEBAR + MOBILE BOTTOM NAV) */}
-      <div className={`arch-main-shell flex-1 flex flex-col pt-[58px] lg:pt-[62px] pb-24 lg:pb-0 transition-all duration-200 ${sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-[260px]'}`}>
+      <div className={`arch-main-shell flex-1 flex flex-col pt-[56px] lg:pt-[62px] pb-24 lg:pb-0 transition-all duration-200 ${sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-[260px]'}`}>
 
-        {/* PAGE TITLE STRIP (DI MOBILE BERANDA DIGANTIKAN HERO BCA MOBILE) */}
-        <div className={`arch-page-title px-3.5 sm:px-4 md:px-7 py-2.5 lg:py-4 print:hidden ${activeTab === 'dashboard' ? 'hidden lg:block' : ''}`}>
+        {/* MOBILE SUB-PAGE HEADER BAR STICKY (PERSIS PROYEK KEUANGAN: ‹ Beranda | Judul | +) */}
+        {activeTab !== 'dashboard' && (
+          <div className="lg:hidden keu-subpage-bar sticky top-[56px] z-30 px-3.5 py-2 flex items-center justify-between gap-2 print:hidden">
+            <button
+              type="button"
+              onClick={() => handleSelectNavTab('dashboard')}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl keu-bca-soft-btn text-[11.5px] font-extrabold active:scale-95 transition-transform shrink-0"
+              aria-label="Kembali ke Beranda"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" />
+              </svg>
+              <span>Beranda</span>
+            </button>
+            <span className="text-[13.5px] font-extrabold text-slate-900 truncate flex-1 text-center">
+              {currentPageMeta.title}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (canEdit) {
+                  if (activeTab === 'pagu_sumber') handleDashboardQuickAction('kas_masuk');
+                  else handleDashboardQuickAction('spp');
+                } else {
+                  setShowBcaInfoSaldo(true);
+                }
+              }}
+              className="w-8 h-8 rounded-xl keu-bca-soft-btn flex items-center justify-center active:scale-95 transition-transform shrink-0"
+              title={canEdit ? 'Catat Transaksi Cepat' : 'Info Saldo Kas'}
+              aria-label={canEdit ? 'Catat Cepat' : 'Info Saldo'}
+            >
+              {canEdit ? (
+                <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 5v14m7-7H5" />
+                </svg>
+              ) : (
+                <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+                </svg>
+              )}
+            </button>
+          </div>
+        )}
+
+        {/* PAGE TITLE STRIP (DI MOBILE BERANDA DIGANTIKAN CLEAN WHITE HUB) */}
+        <div className={`arch-page-title px-3.5 sm:px-4 md:px-7 py-2 lg:py-4 print:hidden ${activeTab === 'dashboard' ? 'hidden lg:block' : ''}`}>
           <div className="max-w-7xl mx-auto flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 lg:gap-3">
             <div key={`title-${activeTab}`} className="hidden lg:flex items-center gap-3 min-w-0">
               <div className="arch-title-icon animate-tab-enter">
@@ -3482,13 +3566,13 @@ function App() {
         </footer>
       </div>
 
-      {/* MOBILE BOTTOM NAVIGATION BAR ALA BCA MOBILE (5 SLOT + TOMBOL TENGAH MENONJOL) */}
-      <nav className="bca-bottom-nav fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 lg:hidden print:hidden" aria-label="Navigasi Utama HP ala BCA mobile">
+      {/* MOBILE BOTTOM NAVIGATION BAR PUTIH BERSIH + SQUIRCLE MELAYANG (PERSIS PROYEK KEUANGAN MOBILE) */}
+      <nav className="jc-bottom-nav fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 items-end px-1 lg:hidden print:hidden" aria-label="Navigasi Utama HP">
         {/* 1. Home */}
         <button
           type="button"
           onClick={() => handleSelectNavTab('dashboard')}
-          className={`bca-nav-item ${activeTab === 'dashboard' ? 'is-active' : ''}`}
+          className={`jc-bnav-btn ${activeTab === 'dashboard' ? 'is-active' : ''}`}
         >
           <span className="scale-90">{renderTabIcon('dashboard')}</span>
           <span>Home</span>
@@ -3498,13 +3582,13 @@ function App() {
         <button
           type="button"
           onClick={() => handleSelectNavTab('pagu_sumber')}
-          className={`bca-nav-item ${activeTab === 'pagu_sumber' ? 'is-active' : ''}`}
+          className={`jc-bnav-btn ${activeTab === 'pagu_sumber' ? 'is-active' : ''}`}
         >
           <span className="scale-90">{renderTabIcon('pagu_sumber')}</span>
           <span>Kas</span>
         </button>
 
-        {/* 3. Tombol Tengah Menonjol ala QRIS di BCA mobile */}
+        {/* 3. Tombol Squircle Tengah Melayang (Persis KEUDES / UPJA Mobile) */}
         <button
           type="button"
           onClick={() => {
@@ -3514,13 +3598,13 @@ function App() {
               setShowBcaInfoSaldo(true);
             }
           }}
-          className="bca-center-fab-wrap"
-          aria-label={canEdit ? 'Catat SPP Baru' : 'Cek m-Info Saldo'}
+          className="flex flex-col items-center justify-end pb-1.5 relative"
+          aria-label={canEdit ? 'Catat SPP Baru' : 'Cek Info Saldo'}
         >
-          <span className="bca-center-fab">
+          <span className="jc-center-fab">
             {canEdit ? (
               <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.6} d="M12 5v14m7-7H5" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.7} d="M12 5v14m7-7H5" />
               </svg>
             ) : (
               <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -3528,32 +3612,32 @@ function App() {
               </svg>
             )}
           </span>
-          <span className="text-[9.5px] font-extrabold text-[#0055a5] dark:text-sky-400 mt-0.5 leading-none">
-            {canEdit ? '+ SPP' : 'Saldo'}
+          <span className="text-[10px] font-extrabold theme-primary-text -mt-3 leading-none">
+            {canEdit ? 'Catat' : 'Saldo'}
           </span>
         </button>
 
-        {/* 4. SPP / Mutasi */}
+        {/* 4. SPP Belanja */}
         <button
           type="button"
           onClick={() => handleSelectNavTab('transaksi')}
-          className={`bca-nav-item ${activeTab === 'transaksi' ? 'is-active' : ''}`}
+          className={`jc-bnav-btn ${activeTab === 'transaksi' ? 'is-active' : ''}`}
         >
           <span className="scale-90">{renderTabIcon('transaksi')}</span>
           <span>SPP</span>
         </button>
 
-        {/* 5. Akun / Semua Menu */}
+        {/* 5. Menu Lengkap */}
         <button
           type="button"
           onClick={() => setMobileSidebarOpen(prev => !prev)}
-          className={`bca-nav-item ${mobileSidebarOpen || isMoreTabActive ? 'is-active' : ''}`}
-          aria-label="Menu & Akun"
+          className={`jc-bnav-btn ${mobileSidebarOpen || isMoreTabActive ? 'is-active' : ''}`}
+          aria-label="Semua Menu"
         >
           <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
           </svg>
-          <span>Akun</span>
+          <span>Menu</span>
         </button>
       </nav>
 

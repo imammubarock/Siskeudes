@@ -416,14 +416,14 @@ export const ThemeSwitcher = React.memo(({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="header-pill flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all"
+        className="theme-switcher-trigger w-7 h-7 lg:w-auto lg:h-auto flex items-center justify-center lg:gap-1.5 lg:px-3 lg:py-1.5 rounded-lg lg:rounded-xl text-xs font-bold transition-all"
         title="Customize Tema Glass, Dark Mode, Warna, Transparansi & Background Gambar"
         aria-label="Customize Tema"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 theme-primary-text" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 lg:h-4 lg:w-4 theme-primary-text" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
         </svg>
-        <span className="hidden sm:inline">Customize</span>
+        <span className="hidden lg:inline">Customize</span>
       </button>
 
       {open && (
