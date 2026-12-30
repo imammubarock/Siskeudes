@@ -38,16 +38,19 @@ export const KegiatanTab = React.memo(({
   setShowKegiatanModal,
   handleDeleteKegiatan,
   realisasiKegiatanMap,
-  onOpenParameterCatalog
+  onOpenParameterCatalog,
+  mergedSubBidangs = SISKEUDES_SUB_BIDANG,
+  mergedSubBidangMap = null,
+  mergedKegiatanMap = null
 }) => {
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'hierarchy'
 
   const availableSubBidangs = useMemo(() => {
-    if (!filterBidang) return SISKEUDES_SUB_BIDANG;
+    if (!filterBidang) return mergedSubBidangs;
     const bObj = bidangList.find((b) => b.id === filterBidang);
     const bCode = extractBidangCode(bObj?.code) || filterBidang;
-    return SISKEUDES_SUB_BIDANG.filter((sb) => sb.bidangCode === bCode);
-  }, [filterBidang, bidangList]);
+    return mergedSubBidangs.filter((sb) => sb.bidangCode === bCode);
+  }, [filterBidang, bidangList, mergedSubBidangs]);
 
   // Struktur Hirarki Siskeudes: Bidang -> Sub Bidang -> Kegiatan (untuk mode Hirarki)
   const hierarchyGroups = useMemo(() => {
@@ -82,7 +85,7 @@ export const KegiatanTab = React.memo(({
       bGroup.totalRealisasi += Number(realisasi || 0);
       bGroup.count += 1;
 
-      const subInfo = getSubBidangInfo(keg.code);
+      const subInfo = getSubBidangInfo(keg.code, mergedSubBidangMap);
       const subCode = subInfo ? subInfo.code : (extractSubBidangCode(keg.code) || `${bCode}.00`);
       const subNama = subInfo ? subInfo.nama : 'Sub Bidang Lainnya / Non-Standar';
 
@@ -107,7 +110,7 @@ export const KegiatanTab = React.memo(({
         ...bg,
         subBidangs: Array.from(bg.subMap.values()).sort((a, b) => a.code.localeCompare(b.code))
       }));
-  }, [viewMode, filteredKegiatanList, paginatedKegiatanList, bidangList, realisasiKegiatanMap]);
+  }, [viewMode, filteredKegiatanList, paginatedKegiatanList, bidangList, realisasiKegiatanMap, mergedSubBidangMap]);
 
   const openEditModal = (keg) => {
     setNewKegiatan({
@@ -423,8 +426,8 @@ export const KegiatanTab = React.memo(({
                   const persenRealisasi = keg.pagu > 0 ? (realisasi / keg.pagu) * 100 : 0;
                   const subWarna = sumberDanaList.find(s => s.code === keg.sumberCode)?.warna || 'slate';
                   const pkaName = pelaksanaList.find(p => p.id === keg.pelaksanaId)?.nama || 'Internal';
-                  const subInfo = getSubBidangInfo(keg.code);
-                  const isStdParam = Boolean(getParamKegiatanInfo(keg.code));
+                  const subInfo = getSubBidangInfo(keg.code, mergedSubBidangMap);
+                  const isStdParam = Boolean(getParamKegiatanInfo(keg.code, mergedKegiatanMap));
 
                   return (
                     <div key={`m-${keg.id}`} className="bg-slate-50/70 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
@@ -526,8 +529,8 @@ export const KegiatanTab = React.memo(({
                       const persenRealisasi = keg.pagu > 0 ? (realisasi / keg.pagu) * 100 : 0;
                       const subWarna = sumberDanaList.find(s => s.code === keg.sumberCode)?.warna || 'slate';
                       const pkaName = pelaksanaList.find(p => p.id === keg.pelaksanaId)?.nama || 'Internal';
-                      const subInfo = getSubBidangInfo(keg.code);
-                      const isStdParam = Boolean(getParamKegiatanInfo(keg.code));
+                      const subInfo = getSubBidangInfo(keg.code, mergedSubBidangMap);
+                      const isStdParam = Boolean(getParamKegiatanInfo(keg.code, mergedKegiatanMap));
 
                       return (
                         <tr key={keg.id} className="hover:bg-slate-50/55 transition-colors duration-150 border-b border-slate-100">

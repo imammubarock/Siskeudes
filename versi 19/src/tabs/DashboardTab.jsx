@@ -29,27 +29,27 @@ function getGreetingInfo() {
 
 const RadialRing = React.memo(({ percent = 0, color = 'var(--theme-primary)' }) => {
   const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
-  const r = 15;
+  const r = 11.5;
   const c = 2 * Math.PI * r;
   const offset = c - (clamped / 100) * c;
   return (
-    <svg width="38" height="38" viewBox="0 0 38 38" className="shrink-0 -rotate-90">
+    <svg width="28" height="28" viewBox="0 0 28 28" className="shrink-0 -rotate-90">
       <circle
-        cx="19"
-        cy="19"
+        cx="14"
+        cy="14"
         r={r}
         fill="none"
         stroke="currentColor"
-        strokeWidth="3.5"
+        strokeWidth="3"
         className="text-slate-200/70"
       />
       <circle
-        cx="19"
-        cy="19"
+        cx="14"
+        cy="14"
         r={r}
         fill="none"
         stroke={color}
-        strokeWidth="3.5"
+        strokeWidth="3"
         strokeLinecap="round"
         strokeDasharray={c}
         strokeDashoffset={offset}
@@ -237,105 +237,100 @@ export const DashboardTab = React.memo(({
         </div>
       )}
 
-      {/* 1. BAGIAN ATAS: TARGET KINERJA APBDES (2x2 + IKON + RADIAL RING + HOVER GLOW) */}
-      <div className="arch-card p-4 sm:p-5 space-y-3.5 sm:space-y-4">
+      {/* 1. BAGIAN ATAS: TARGET KINERJA APBDES (4 KARTU SEJAJAR RINGKAS) */}
+      <div className="arch-card p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-extrabold text-slate-800 animate-text-reveal">Target Kinerja APBDes</h3>
-            <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 animate-text-reveal-delay">
+            <p className="text-[11px] text-slate-500 mt-0.5 animate-text-reveal-delay">
               Ringkasan indikator utama anggaran &amp; kas desa tahun berjalan
             </p>
           </div>
           {statusKeseimbangan === 'BALANCED' && (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50/90 border border-emerald-200 px-2.5 py-1 rounded-full animate-text-reveal">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold text-emerald-700 bg-emerald-50/90 border border-emerald-200 px-2.5 py-0.5 rounded-full animate-text-reveal">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               APBDes Berimbang
             </span>
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {/* KPI 1: Target APBDes */}
-          <div className="animate-card-1 arch-card-hover bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-6 h-6 rounded-lg flex items-center justify-center text-[11px] shrink-0" style={{ background: 'var(--theme-primary-soft)', color: 'var(--theme-primary)' }}>
-                    📊
-                  </span>
-                  <span className="text-xs font-semibold text-slate-500">Target APBDes</span>
-                </div>
-                <p className="text-base md:text-lg font-extrabold theme-primary-text font-mono mt-1 truncate">
-                  <AnimatedNumber value={totalTargetPendapatan} duration={900} />
-                </p>
+          <div className="animate-card-1 arch-card-hover bg-white p-3 rounded-xl border border-slate-200/90 space-y-2 min-w-0">
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] shrink-0" style={{ background: 'var(--theme-primary-soft)', color: 'var(--theme-primary)' }}>
+                  📊
+                </span>
+                <span className="text-[11px] font-bold text-slate-500 truncate">Target APBDes</span>
               </div>
               <RadialRing percent={persenAlokasi} color="var(--theme-primary)" />
             </div>
-            <div className="w-full h-1.5 bg-slate-200/70 rounded-full overflow-hidden">
+            <p className="text-[13px] xl:text-[14.5px] font-extrabold theme-primary-text font-mono leading-tight truncate" title={formatRupiah(totalTargetPendapatan)}>
+              <AnimatedNumber value={totalTargetPendapatan} duration={900} />
+            </p>
+            <div className="w-full h-1 bg-slate-200/70 rounded-full overflow-hidden">
               <div
                 className="h-full theme-primary-bar rounded-full animate-bar-grow"
                 style={{ width: `${Math.min(persenAlokasi, 100)}%` }}
               />
             </div>
-            <div className="flex justify-between text-[11px] text-slate-500 font-semibold">
-              <span>Teralokasi ({kegiatanList.length} Kegiatan)</span>
-              <span className="font-mono theme-primary-text font-bold">
+            <div className="flex justify-between gap-1.5 text-[10px] text-slate-500 font-semibold">
+              <span className="truncate">Teralokasi ({kegiatanList.length} Keg)</span>
+              <span className="font-mono theme-primary-text font-bold shrink-0">
                 <AnimatedNumber value={persenAlokasi} format="percent" duration={800} />
               </span>
             </div>
           </div>
 
           {/* KPI 2: Kas Masuk */}
-          <div className="animate-card-2 arch-card-hover bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-600 flex items-center justify-center text-[11px] shrink-0">
-                    💰
-                  </span>
-                  <span className="text-xs font-semibold text-slate-500">Kas Masuk</span>
-                </div>
-                <p className="text-base md:text-lg font-extrabold text-emerald-600 font-mono mt-1 truncate">
-                  <AnimatedNumber value={totalKasMasuk} duration={950} />
-                </p>
+          <div className="animate-card-2 arch-card-hover bg-white p-3 rounded-xl border border-slate-200/90 space-y-2 min-w-0">
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="w-5 h-5 rounded-md bg-emerald-500/15 text-emerald-600 flex items-center justify-center text-[10px] shrink-0">
+                  💰
+                </span>
+                <span className="text-[11px] font-bold text-slate-500 truncate">Kas Masuk</span>
               </div>
               <RadialRing percent={persenKasMasuk} color="#10b981" />
             </div>
-            <div className="w-full h-1.5 bg-slate-200/70 rounded-full overflow-hidden">
+            <p className="text-[13px] xl:text-[14.5px] font-extrabold text-emerald-600 font-mono leading-tight truncate" title={formatRupiah(totalKasMasuk)}>
+              <AnimatedNumber value={totalKasMasuk} duration={950} />
+            </p>
+            <div className="w-full h-1 bg-slate-200/70 rounded-full overflow-hidden">
               <div
                 className="h-full bg-emerald-500 rounded-full animate-bar-grow"
                 style={{ width: `${Math.min(persenKasMasuk, 100)}%` }}
               />
             </div>
-            <div className="flex justify-between text-[11px] text-slate-500 font-semibold">
-              <span>Realisasi Penerimaan</span>
-              <span className="font-mono text-emerald-600 font-bold">
+            <div className="flex justify-between gap-1.5 text-[10px] text-slate-500 font-semibold">
+              <span className="truncate">Realisasi Penerimaan</span>
+              <span className="font-mono text-emerald-600 font-bold shrink-0">
                 <AnimatedNumber value={persenKasMasuk} format="percent" duration={850} />
               </span>
             </div>
           </div>
 
           {/* KPI 3: Pagu Terencana */}
-          <div className="animate-card-3 arch-card-hover bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-6 h-6 rounded-lg bg-amber-500/15 text-amber-600 flex items-center justify-center text-[11px] shrink-0">
-                    📋
-                  </span>
-                  <span className="text-xs font-semibold text-slate-500">Pagu Terencana</span>
-                </div>
-                <p
-                  className={`text-base md:text-lg font-extrabold font-mono mt-1 truncate ${
-                    statusKeseimbangan === 'DEFICIT' ? 'text-rose-600' : 'text-slate-800'
-                  }`}
-                >
-                  <AnimatedNumber value={totalPaguBelanjaKegiatan} duration={950} />
-                </p>
+          <div className="animate-card-3 arch-card-hover bg-white p-3 rounded-xl border border-slate-200/90 space-y-2 min-w-0">
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="w-5 h-5 rounded-md bg-amber-500/15 text-amber-600 flex items-center justify-center text-[10px] shrink-0">
+                  📋
+                </span>
+                <span className="text-[11px] font-bold text-slate-500 truncate">Pagu Terencana</span>
               </div>
               <RadialRing percent={persenSerapan} color={statusKeseimbangan === 'DEFICIT' ? '#e11d48' : '#f59e0b'} />
             </div>
-            <div className="w-full h-1.5 bg-slate-200/70 rounded-full overflow-hidden">
+            <p
+              className={`text-[13px] xl:text-[14.5px] font-extrabold font-mono leading-tight truncate ${
+                statusKeseimbangan === 'DEFICIT' ? 'text-rose-600' : 'text-slate-800'
+              }`}
+              title={formatRupiah(totalPaguBelanjaKegiatan)}
+            >
+              <AnimatedNumber value={totalPaguBelanjaKegiatan} duration={950} />
+            </p>
+            <div className="w-full h-1 bg-slate-200/70 rounded-full overflow-hidden">
               <div
                 className={`h-full rounded-full animate-bar-grow ${
                   statusKeseimbangan === 'DEFICIT' ? 'bg-rose-500' : 'bg-amber-500'
@@ -343,9 +338,9 @@ export const DashboardTab = React.memo(({
                 style={{ width: `${Math.min(persenSerapan, 100)}%` }}
               />
             </div>
-            <div className="flex justify-between gap-2 text-[11px] text-slate-500 font-semibold">
-              <span className="truncate">
-                Realisasi (<span className="font-mono text-slate-700"><AnimatedNumber value={totalKasKeluar} duration={900} /></span>)
+            <div className="flex justify-between gap-1.5 text-[10px] text-slate-500 font-semibold">
+              <span className="truncate" title={`Realisasi: ${formatRupiah(totalKasKeluar)}`}>
+                Serap <span className="font-mono text-slate-700"><AnimatedNumber value={totalKasKeluar} duration={900} /></span>
               </span>
               <span className="font-mono text-amber-600 font-bold shrink-0">
                 <AnimatedNumber value={persenSerapan} format="percent" duration={850} />
@@ -354,30 +349,28 @@ export const DashboardTab = React.memo(({
           </div>
 
           {/* KPI 4: Saldo Kas Riil */}
-          <div className="animate-card-4 arch-card-hover bg-white p-3.5 sm:p-4 rounded-2xl border border-emerald-300/80 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-600 flex items-center justify-center text-[11px] shrink-0">
-                    🛡️
-                  </span>
-                  <span className="text-xs font-bold text-emerald-700">Saldo Kas Riil</span>
-                </div>
-                <p className="text-base md:text-lg font-extrabold text-emerald-600 font-mono mt-1 truncate">
-                  <AnimatedNumber value={sisaSaldoKas} duration={1000} />
-                </p>
+          <div className="animate-card-4 arch-card-hover bg-white p-3 rounded-xl border border-emerald-300/80 space-y-2 min-w-0">
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="w-5 h-5 rounded-md bg-emerald-500/15 text-emerald-600 flex items-center justify-center text-[10px] shrink-0">
+                  🛡️
+                </span>
+                <span className="text-[11px] font-bold text-emerald-700 truncate">Saldo Kas Riil</span>
               </div>
               <RadialRing percent={persenSaldo} color="#059669" />
             </div>
-            <div className="w-full h-1.5 bg-emerald-100 rounded-full overflow-hidden">
+            <p className="text-[13px] xl:text-[14.5px] font-extrabold text-emerald-600 font-mono leading-tight truncate" title={formatRupiah(sisaSaldoKas)}>
+              <AnimatedNumber value={sisaSaldoKas} duration={1000} />
+            </p>
+            <div className="w-full h-1 bg-emerald-100 rounded-full overflow-hidden">
               <div
                 className="h-full bg-emerald-500 rounded-full animate-bar-grow"
                 style={{ width: `${Math.min(Math.max(persenSaldo, 0), 100)}%` }}
               />
             </div>
-            <div className="flex justify-between text-[11px] text-emerald-600 font-semibold">
-              <span>Dana siap dibelanjakan</span>
-              <span className="font-mono font-bold">
+            <div className="flex justify-between gap-1.5 text-[10px] text-emerald-600 font-semibold">
+              <span className="truncate">Siap dibelanjakan</span>
+              <span className="font-mono font-bold shrink-0">
                 <AnimatedNumber value={persenSaldo} format="percent" duration={900} />
               </span>
             </div>

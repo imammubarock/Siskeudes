@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { ElegantDropdown } from './ElegantDropdown';
 import {
+  SISKEUDES_BIDANG,
   SISKEUDES_SUB_BIDANG,
   SISKEUDES_KEGIATAN_PARAMS,
   normalizeSiskeudesCode,
@@ -478,7 +479,22 @@ export const AnggaranMasukModal = ({ show, onClose, onSubmit, newAnggaranMasuk, 
 };
 
 // 7. BUAT KEGIATAN BARU MODAL (TERINTEGRASI PARAMETER RESMI SISKEUDES: BIDANG -> SUB BIDANG -> KEGIATAN)
-export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegiatan, isEditing, bidangList, kodeRekeningList, pelaksanaList, sumberDanaList, BULAN_LIST }) => {
+export const KegiatanModal = ({
+  show,
+  onClose,
+  onSubmit,
+  newKegiatan,
+  setNewKegiatan,
+  isEditing,
+  bidangList,
+  kodeRekeningList,
+  pelaksanaList,
+  sumberDanaList,
+  BULAN_LIST,
+  mergedSubBidangs = SISKEUDES_SUB_BIDANG,
+  mergedKegiatanParams = SISKEUDES_KEGIATAN_PARAMS,
+  mergedKegiatanMap = null
+}) => {
   const [selectedSubBidang, setSelectedSubBidang] = useState('');
   const [paramQuery, setParamQuery] = useState('');
   const [showQuickResults, setShowQuickResults] = useState(false);
@@ -491,12 +507,12 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
     setShowQuickResults(false);
     setLastAutoFilledNama('');
     const derivedSub = extractSubBidangCode(newKegiatan.code);
-    if (derivedSub && SISKEUDES_SUB_BIDANG.some((sb) => sb.code === derivedSub)) {
+    if (derivedSub && mergedSubBidangs.some((sb) => sb.code === derivedSub)) {
       setSelectedSubBidang(derivedSub);
     } else {
       const selectedBidangObj = bidangList.find((b) => b.id === newKegiatan.bidangId);
       const bCode = extractBidangCode(selectedBidangObj?.code);
-      const firstSub = SISKEUDES_SUB_BIDANG.find((sb) => sb.bidangCode === bCode);
+      const firstSub = mergedSubBidangs.find((sb) => sb.bidangCode === bCode);
       setSelectedSubBidang(firstSub ? firstSub.code : '');
     }
   }, [show, isEditing]);
@@ -509,30 +525,30 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
 
   // Sub Bidang sesuai Bidang aktif
   const subBidangOptions = useMemo(() => {
-    if (!activeBidangCode) return SISKEUDES_SUB_BIDANG;
-    const filtered = SISKEUDES_SUB_BIDANG.filter((sb) => sb.bidangCode === activeBidangCode);
-    return filtered.length > 0 ? filtered : SISKEUDES_SUB_BIDANG;
-  }, [activeBidangCode]);
+    if (!activeBidangCode) return mergedSubBidangs;
+    const filtered = mergedSubBidangs.filter((sb) => sb.bidangCode === activeBidangCode);
+    return filtered.length > 0 ? filtered : mergedSubBidangs;
+  }, [activeBidangCode, mergedSubBidangs]);
 
   // Parameter Kegiatan sesuai Sub Bidang terpilih
   const kegiatanParamOptions = useMemo(() => {
     if (selectedSubBidang) {
-      return SISKEUDES_KEGIATAN_PARAMS.filter((k) => k.subBidangCode === selectedSubBidang);
+      return mergedKegiatanParams.filter((k) => k.subBidangCode === selectedSubBidang);
     }
     if (activeBidangCode) {
-      return SISKEUDES_KEGIATAN_PARAMS.filter((k) => k.bidangCode === activeBidangCode);
+      return mergedKegiatanParams.filter((k) => k.bidangCode === activeBidangCode);
     }
-    return SISKEUDES_KEGIATAN_PARAMS;
-  }, [selectedSubBidang, activeBidangCode]);
+    return mergedKegiatanParams;
+  }, [selectedSubBidang, activeBidangCode, mergedKegiatanParams]);
 
-  // Pencarian cepat lintas 252 parameter Siskeudes
+  // Pencarian cepat lintas seluruh parameter Siskeudes
   const quickSearchResults = useMemo(() => {
     const q = paramQuery.trim().toLowerCase();
     if (!q) return [];
-    return SISKEUDES_KEGIATAN_PARAMS.filter(
+    return mergedKegiatanParams.filter(
       (k) => k.code.toLowerCase().includes(q) || k.nama.toLowerCase().includes(q)
     ).slice(0, 12);
-  }, [paramQuery]);
+  }, [paramQuery, mergedKegiatanParams]);
 
   const applySiskeudesParam = (param) => {
     if (!param) return;
@@ -562,7 +578,7 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
 
   if (!show) return null;
 
-  const matchedParamInfo = getParamKegiatanInfo(newKegiatan.code);
+  const matchedParamInfo = getParamKegiatanInfo(newKegiatan.code, mergedKegiatanMap);
 
   return (
     <div className="fixed inset-0 bg-slate-950/55 flex justify-center items-center z-50 p-4">
@@ -580,7 +596,7 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
           <div className="relative bg-blue-50/75 border border-blue-200/80 rounded-2xl p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label className="text-[10px] font-black text-blue-800 uppercase tracking-wider">
-                🔍 Cari Cepat Parameter Siskeudes (252 Kegiatan)
+                🔍 Cari Cepat Parameter Siskeudes ({mergedKegiatanParams.length} Kegiatan)
               </label>
               {matchedParamInfo && (
                 <span className="text-[9.5px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
@@ -631,7 +647,7 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
                   const nextId = e.target.value;
                   const bObj = bidangList.find((b) => b.id === nextId);
                   const bCode = extractBidangCode(bObj?.code);
-                  const firstSub = SISKEUDES_SUB_BIDANG.find((sb) => sb.bidangCode === bCode);
+                  const firstSub = mergedSubBidangs.find((sb) => sb.bidangCode === bCode);
                   setSelectedSubBidang(firstSub ? firstSub.code : '');
                   setNewKegiatan({
                     ...newKegiatan,
@@ -667,7 +683,7 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
             <select
               value={normalizeSiskeudesCode(newKegiatan.code)}
               onChange={(e) => {
-                const chosen = SISKEUDES_KEGIATAN_PARAMS.find((k) => k.code === e.target.value);
+                const chosen = mergedKegiatanParams.find((k) => k.code === e.target.value);
                 if (chosen) applySiskeudesParam(chosen);
               }}
               className="w-full p-2 border border-blue-200 rounded-xl bg-blue-50/40 text-xs font-bold text-slate-800"
@@ -692,7 +708,7 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
                   const val = e.target.value;
                   setNewKegiatan({ ...newKegiatan, code: val });
                   const sub = extractSubBidangCode(val);
-                  if (sub && SISKEUDES_SUB_BIDANG.some((sb) => sb.code === sub)) {
+                  if (sub && mergedSubBidangs.some((sb) => sb.code === sub)) {
                     setSelectedSubBidang(sub);
                   }
                 }}
@@ -1421,21 +1437,6 @@ export const TahunAnggaranModal = ({
                 <label className="flex items-start space-x-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={newYearOptions.carryOverArusKas}
-                    onChange={(e) => setNewYearOptions({ ...newYearOptions, carryOverArusKas: e.target.checked })}
-                    className="mt-0.5 rounded accent-emerald-500"
-                  />
-                  <span className="text-slate-200 font-semibold">
-                    Bawa otomatis <strong>Saldo Akhir Arus Kas</strong> sebagai saldo awal
-                    {isViewingActive && akSaldoAktif > 0 ? (
-                      <span className="text-amber-300 font-mono"> ({formatRupiah(akSaldoAktif)})</span>
-                    ) : null}
-                  </span>
-                </label>
-
-                <label className="flex items-start space-x-2 cursor-pointer">
-                  <input
-                    type="checkbox"
                     checked={newYearOptions.lockPreviousYear}
                     onChange={(e) => setNewYearOptions({ ...newYearOptions, lockPreviousYear: e.target.checked })}
                     className="mt-0.5 rounded accent-emerald-500"
@@ -1494,6 +1495,175 @@ export const TahunAnggaranModal = ({
             </div>
           </form>
         </div>
+      </div>
+    </div>
+  );
+};
+
+// 12. MODAL TAMBAH / EDIT PARAMETER SISKEUDES (SUB BIDANG & KEGIATAN)
+export const ParameterSiskeudesModal = ({
+  show,
+  onClose,
+  onSubmit,
+  form,
+  setForm,
+  isEditing,
+  mergedSubBidangs = SISKEUDES_SUB_BIDANG
+}) => {
+  const subBidangByBidang = useMemo(() => {
+    if (!form?.bidangCode) return mergedSubBidangs;
+    return mergedSubBidangs.filter((sb) => sb.bidangCode === form.bidangCode);
+  }, [form?.bidangCode, mergedSubBidangs]);
+
+  if (!show || !form) return null;
+
+  const isSubBidang = form.jenis === 'sub_bidang';
+
+  return (
+    <div
+      className="fixed inset-0 bg-slate-950/55 flex justify-center items-center z-50 p-4"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="modal-surface animate-modal-in bg-white rounded-2xl md:rounded-3xl shadow-2xl max-w-md w-full max-h-[92vh] overflow-y-auto border border-slate-200">
+        <div className="theme-modal-header text-white p-4 sm:p-5 space-y-1">
+          <h4 className="text-sm font-black uppercase tracking-wider">
+            {isEditing
+              ? (isSubBidang ? 'Edit Parameter Sub Bidang' : 'Edit Parameter Kegiatan')
+              : (isSubBidang ? 'Tambah Parameter Sub Bidang' : 'Tambah Parameter Kegiatan')}
+          </h4>
+          <p className="text-[11px] text-white/80 font-semibold">
+            Perubahan disimpan permanen ke Google Sheets (<span className="font-mono">parameter_siskeudes</span>) &amp; langsung aktif di form Kegiatan.
+          </p>
+        </div>
+
+        <form onSubmit={onSubmit} className="p-5 space-y-3.5 text-xs font-bold">
+          {/* Jenis Parameter (Hanya bisa dipilih saat Tambah Baru) */}
+          {!isEditing && (
+            <div>
+              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Jenis Parameter</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const bCode = form.bidangCode || '01';
+                    const firstSub = mergedSubBidangs.find((sb) => sb.bidangCode === bCode)?.code || `${bCode}.01`;
+                    setForm({ ...form, jenis: 'kegiatan', bidangCode: bCode, subBidangCode: firstSub });
+                  }}
+                  className={`py-2 px-3 rounded-xl border text-xs font-extrabold transition-colors ${
+                    !isSubBidang
+                      ? 'theme-primary-btn border-transparent'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  📋 Parameter Kegiatan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, jenis: 'sub_bidang', subBidangCode: '' })}
+                  className={`py-2 px-3 rounded-xl border text-xs font-extrabold transition-colors ${
+                    isSubBidang
+                      ? 'theme-primary-btn border-transparent'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  🗂️ Sub Bidang
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Pilih Bidang */}
+          <div>
+            <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Klasifikasi Bidang (01 – 05)</label>
+            <select
+              value={form.bidangCode}
+              onChange={(e) => {
+                const nextB = e.target.value;
+                const firstSub = mergedSubBidangs.find((sb) => sb.bidangCode === nextB)?.code || '';
+                setForm({
+                  ...form,
+                  bidangCode: nextB,
+                  subBidangCode: isSubBidang ? '' : firstSub
+                });
+              }}
+              className="w-full p-2.5 border rounded-xl bg-white text-xs font-bold"
+            >
+              {SISKEUDES_BIDANG.map((b) => (
+                <option key={b.code} value={b.code}>{b.code} - {b.nama}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Pilih Sub Bidang (Khusus Parameter Kegiatan) */}
+          {!isSubBidang && (
+            <div>
+              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Sub Bidang Siskeudes</label>
+              <select
+                required
+                value={form.subBidangCode}
+                onChange={(e) => setForm({ ...form, subBidangCode: e.target.value })}
+                className="w-full p-2.5 border rounded-xl bg-white text-xs font-bold"
+              >
+                <option value="">-- Pilih Sub Bidang --</option>
+                {subBidangByBidang.map((sb) => (
+                  <option key={sb.code} value={sb.code}>{sb.code} - {sb.nama}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Kode Parameter */}
+          <div>
+            <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">
+              {isSubBidang ? 'Kode Sub Bidang (format XX.XX)' : 'Kode Parameter Kegiatan (format XX.XX.XX)'}
+            </label>
+            <input
+              type="text"
+              required
+              autoComplete="off"
+              value={form.code}
+              onChange={(e) => setForm({ ...form, code: e.target.value })}
+              className="w-full p-2.5 border rounded-xl text-xs font-mono font-bold"
+              placeholder={isSubBidang ? `${form.bidangCode || '01'}.06` : `${form.subBidangCode || '01.01'}.92`}
+            />
+            <p className="text-[10px] text-slate-400 font-medium mt-1">
+              {isSubBidang
+                ? 'Contoh: 01.06 atau 02.09 (otomatis disimpan sebagai teks agar tidak berubah menjadi tanggal).'
+                : 'Contoh: 01.01.92 atau 02.03.98 (kode tambahan daerah biasanya memakai angka 90–99).'}
+            </p>
+          </div>
+
+          {/* Nama Parameter */}
+          <div>
+            <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">
+              {isSubBidang ? 'Nama Sub Bidang' : 'Nama Parameter Kegiatan'}
+            </label>
+            <textarea
+              required
+              rows={2}
+              value={form.nama}
+              onChange={(e) => setForm({ ...form, nama: e.target.value })}
+              className="w-full p-2.5 border rounded-xl text-xs font-semibold"
+              placeholder={isSubBidang ? 'Contoh: Sub Bidang Digitalisasi Desa' : 'Contoh: Pengadaan Peralatan Pendukung Pelayanan Desa'}
+            />
+          </div>
+
+          <div className="flex justify-end space-x-2 pt-3 border-t">
+            <button
+              type="button"
+              onClick={onClose}
+              className="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold px-3.5 py-2 rounded-xl"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="bg-emerald-700 hover:bg-emerald-800 text-white font-black px-4 py-2 rounded-xl shadow-sm"
+            >
+              Simpan Parameter
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

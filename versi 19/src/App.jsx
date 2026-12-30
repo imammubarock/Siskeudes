@@ -23,7 +23,8 @@ import {
   BelanjaModal,
   ProfilModal,
   RealizeModal,
-  TahunAnggaranModal
+  TahunAnggaranModal,
+  ParameterSiskeudesModal
 } from './components/Modals';
 import LoadingOverlay from './components/LoadingOverlay';
 import GlassSkeleton from './components/GlassSkeleton';
@@ -35,7 +36,9 @@ import DashboardTab from './tabs/DashboardTab';
 import {
   SISKEUDES_BIDANG,
   extractBidangCode,
-  extractSubBidangCode
+  extractSubBidangCode,
+  normalizeSiskeudesCode,
+  buildMergedSiskeudesParams
 } from './data/siskeudesParameters';
 
 // Code-splitting (Lazy Load) untuk tab non-dashboard & komponen berat agar bundle awal ringan
@@ -47,7 +50,6 @@ const SandboxTab = lazy(() => import('./tabs/SandboxTab'));
 const ProteksiKasTab = lazy(() => import('./tabs/ProteksiKasTab'));
 const SppKegiatanTab = lazy(() => import('./tabs/SppKegiatanTab'));
 const PenyesuaianTab = lazy(() => import('./tabs/PenyesuaianTab'));
-const ArusKasTab = lazy(() => import('./tabs/ArusKasTab'));
 const LaporanTab = lazy(() => import('./tabs/LaporanTab'));
 
 const TabFallback = () => (
@@ -88,6 +90,23 @@ function App() {
   const [belanjaList, setBelanjaList] = useState([]);
   const [penyesuaianList, setPenyesuaianList] = useState([]);
   const [pelaksanaList, setPelaksanaList] = useState([]);
+  const [customParametersList, setCustomParametersList] = useState([]);
+
+  const mergedSiskeudesParams = useMemo(
+    () => buildMergedSiskeudesParams(customParametersList),
+    [customParametersList]
+  );
+
+  // State Modal Tambah / Edit Parameter Siskeudes (Sub Bidang & Kegiatan)
+  const [showParamModal, setShowParamModal] = useState(false);
+  const [editingParamTarget, setEditingParamTarget] = useState(null); // { jenis, oldCode, isDefault }
+  const [paramForm, setParamForm] = useState({
+    jenis: 'kegiatan',
+    bidangCode: '01',
+    subBidangCode: '01.01',
+    code: '',
+    nama: ''
+  });
 
   const [isEditingKegiatan, setIsEditingKegiatan] = useState(null);
   const [isEditingBelanja, setIsEditingBelanja] = useState(null);
@@ -117,7 +136,7 @@ function App() {
   const [newYearInput, setNewYearInput] = useState('2027');
   const [newYearOptions, setNewYearOptions] = useState({
     carryOverSilpa: true,
-    carryOverArusKas: true,
+    carryOverArusKas: false,
     lockPreviousYear: true
   });
   const [fireTransition, setFireTransition] = useState({
@@ -290,6 +309,16 @@ function App() {
     setBelanjaList(response.belanja || []);
     setPenyesuaianList(response.penyesuaian || []);
     setPelaksanaList(response.pelaksana || []);
+    setCustomParametersList(
+      Array.isArray(response.parameter_siskeudes)
+        ? response.parameter_siskeudes.map((p) => ({
+            ...p,
+            code: normalizeKodeTeks(p.code),
+            bidangCode: normalizeKodeTeks(p.bidangCode),
+            subBidangCode: normalizeKodeTeks(p.subBidangCode)
+          }))
+        : []
+    );
 
     const resolvedViewYear = String(response.tahun_dilihat || response.tahun_aktif || '2026');
 
@@ -482,6 +511,8 @@ function App() {
         ]);
         const storedPenyesuaian = localStorage.getItem('s_penyesuaian');
         setPenyesuaianList(storedPenyesuaian ? JSON.parse(storedPenyesuaian) : []);
+        const storedCustomParams = localStorage.getItem('s_parameter_siskeudes');
+        setCustomParametersList(storedCustomParams ? JSON.parse(storedCustomParams) : []);
         setPelaksanaList(storedPelaksana ? JSON.parse(storedPelaksana) : [
           { id: 'pka-1', nama: 'Herman Susilo', jabatan: 'Kasi Pemerintahan' },
           { id: 'pka-2', nama: 'Rinawati', jabatan: 'Kasi Kesejahteraan' },
@@ -584,19 +615,6 @@ function App() {
     loadAllDataFromSheets();
   }, []);
 
-  // Lazy-load data Arus Kas hanya ketika benar-benar dibutuhkan (tab Arus Kas / Modal SPP / Modal Tahun Anggaran)
-  useEffect(() => {
-    const needsArusKas =
-      (activeTab === 'arus_kas' && isAdmin) ||
-      showBelanjaModal ||
-      showTahunModal;
-    if (!needsArusKas || isLoading) return;
-    const yearKey = selectedYear || 'active';
-    if (akLoadedYearRef.current !== yearKey) {
-      ak_loadDataFromSheet(false, selectedYear);
-    }
-  }, [activeTab, isAdmin, showBelanjaModal, showTahunModal, selectedYear, isLoading]);
-
   const handleLoginAdmin = (e) => {
     e.preventDefault();
     setIsLoading(true);
@@ -671,6 +689,22 @@ function App() {
       const updateList = (prev) => {
         if (action === "add") return [...prev, payload];
         if (action === "add_pair" && Array.isArray(payload)) return [...prev, ...payload];
+        if (action === "upsert") {
+          const exists = prev.some(item => String(item[keyField]) === lookupVal);
+          return exists
+            ? prev.map(item => String(item[keyField]) === lookupVal ? payload : item)
+            : [...prev, payload];
+        }
+        if (action === "upsert_batch" && Array.isArray(payload)) {
+          let next = [...prev];
+          payload.forEach((p) => {
+            const pKey = String(p[keyField]);
+            const idx = next.findIndex(item => String(item[keyField]) === pKey);
+            if (idx !== -1) next[idx] = p;
+            else next.push(p);
+          });
+          return next;
+        }
         if (action === "edit") return prev.map(item => String(item[keyField]) === lookupVal ? payload : item);
         if (action === "delete") {
           return prev.filter(item => String(item[keyField]) !== lookupVal);
@@ -696,6 +730,7 @@ function App() {
       else if (sheetName === 'belanja') setBelanjaList(updateList);
       else if (sheetName === 'penyesuaian') setPenyesuaianList(updateList);
       else if (sheetName === 'pelaksana') setPelaksanaList(updateList);
+      else if (sheetName === 'parameter_siskeudes') setCustomParametersList(updateList);
     };
 
     setLoadingMessage(action === "delete" ? "Menghapus data di Google Sheets..." : "Menyimpan perubahan ke Google Sheets...");
@@ -733,7 +768,8 @@ function App() {
           belanja: 's_belanja',
           penyesuaian: 's_penyesuaian',
           profil_desa: 's_profil_desa',
-          pelaksana: 's_pelaksana'
+          pelaksana: 's_pelaksana',
+          parameter_siskeudes: 's_parameter_siskeudes'
         };
         const key = storageKeys[sheetName];
         let list = [];
@@ -758,6 +794,7 @@ function App() {
           if (sheetName === 'belanja') list = belanjaList;
           if (sheetName === 'penyesuaian') list = penyesuaianList;
           if (sheetName === 'pelaksana') list = pelaksanaList;
+          if (sheetName === 'parameter_siskeudes') list = customParametersList;
         }
 
         if (sheetName === 'belanja' && (action === 'add' || action === 'edit')) {
@@ -785,6 +822,23 @@ function App() {
           list = [...list, payload];
         } else if (action === "add_pair" && Array.isArray(payload)) {
           list = [...list, ...payload];
+        } else if (action === "upsert") {
+          const lookupVal = (keyValue !== undefined && keyValue !== null && String(keyValue) !== "")
+            ? String(keyValue)
+            : String(payload[keyField]);
+          const exists = list.some(item => String(item[keyField]) === lookupVal);
+          list = exists
+            ? list.map(item => String(item[keyField]) === lookupVal ? payload : item)
+            : [...list, payload];
+        } else if (action === "upsert_batch" && Array.isArray(payload)) {
+          const next = [...list];
+          payload.forEach((p) => {
+            const pKey = String(p[keyField]);
+            const idx = next.findIndex(item => String(item[keyField]) === pKey);
+            if (idx !== -1) next[idx] = p;
+            else next.push(p);
+          });
+          list = next;
         } else if (action === "edit") {
           const lookupVal = (keyValue !== undefined && keyValue !== null && String(keyValue) !== "")
             ? String(keyValue)
@@ -816,6 +870,7 @@ function App() {
         if (sheetName === 'belanja') setBelanjaList(list);
         if (sheetName === 'penyesuaian') setPenyesuaianList(list);
         if (sheetName === 'pelaksana') setPelaksanaList(list);
+        if (sheetName === 'parameter_siskeudes') setCustomParametersList(list);
 
         triggerNotification(`Simulasi Berhasil: Data ${sheetName} diperbarui.`);
         setIsLoading(false);
@@ -1635,6 +1690,141 @@ function App() {
     setIsEditingKegiatan(null);
     setActiveTab('kegiatan');
     setShowKegiatanModal(true);
+  };
+
+  // =========================================================
+  // CRUD PARAMETER SISKEUDES (SUB BIDANG & KEGIATAN -> GOOGLE SHEETS)
+  // =========================================================
+  const handleOpenAddParam = (jenis = 'kegiatan', presetBidang = '01', presetSub = '') => {
+    const bCode = normalizeSiskeudesCode(presetBidang) || '01';
+    const subOptions = mergedSiskeudesParams.subBidangs.filter((sb) => sb.bidangCode === bCode);
+    const resolvedSub = jenis === 'sub_bidang'
+      ? ''
+      : (presetSub || subOptions[0]?.code || `${bCode}.01`);
+
+    // Saran kode otomatis agar mudah (Sub Bidang -> XX.next, Kegiatan -> XX.YY.9X)
+    let suggestedCode = '';
+    if (jenis === 'sub_bidang') {
+      const nums = subOptions.map((s) => parseInt(s.code.split('.')[1] || '0', 10)).filter((n) => !isNaN(n));
+      const nextNum = (nums.length > 0 ? Math.max(...nums) : 0) + 1;
+      suggestedCode = `${bCode}.${String(nextNum).padStart(2, '0')}`;
+    } else if (resolvedSub) {
+      const existingKeg = mergedSiskeudesParams.kegiatanParams.filter((k) => k.subBidangCode === resolvedSub);
+      const localNums = existingKeg
+        .map((k) => parseInt(k.code.split('.')[2] || '0', 10))
+        .filter((n) => !isNaN(n) && n >= 90);
+      const nextNum = localNums.length > 0 ? Math.max(...localNums) + 1 : 90;
+      suggestedCode = `${resolvedSub}.${String(nextNum).padStart(2, '0')}`;
+    }
+
+    setEditingParamTarget(null);
+    setParamForm({
+      jenis,
+      bidangCode: bCode,
+      subBidangCode: resolvedSub,
+      code: suggestedCode,
+      nama: ''
+    });
+    setShowParamModal(true);
+  };
+
+  const handleOpenEditParam = (jenis, item) => {
+    if (!item) return;
+    setEditingParamTarget({
+      jenis,
+      oldCode: item.code,
+      isDefault: Boolean(item.isDefault)
+    });
+    setParamForm({
+      jenis,
+      bidangCode: item.bidangCode || extractBidangCode(item.code) || '01',
+      subBidangCode: jenis === 'sub_bidang' ? '' : (item.subBidangCode || extractSubBidangCode(item.code) || ''),
+      code: item.code,
+      nama: item.nama
+    });
+    setShowParamModal(true);
+  };
+
+  const handleSaveParamSiskeudes = (e) => {
+    e.preventDefault();
+    const jenis = paramForm.jenis === 'sub_bidang' ? 'sub_bidang' : 'kegiatan';
+    const cleanCode = normalizeSiskeudesCode(paramForm.code);
+    const cleanNama = String(paramForm.nama || '').trim();
+    if (!cleanCode || !cleanNama) {
+      triggerNotification("Lengkapi Kode dan Nama Parameter terlebih dahulu.", "error");
+      return;
+    }
+
+    const bCode = normalizeSiskeudesCode(paramForm.bidangCode) || extractBidangCode(cleanCode) || '01';
+    const subCode = jenis === 'sub_bidang'
+      ? ''
+      : (normalizeSiskeudesCode(paramForm.subBidangCode) || extractSubBidangCode(cleanCode));
+
+    if (jenis === 'kegiatan' && !subCode) {
+      triggerNotification("Pilih Sub Bidang untuk Parameter Kegiatan.", "error");
+      return;
+    }
+
+    const idPrefix = jenis === 'sub_bidang' ? 'sub' : 'keg';
+    const newId = `${idPrefix}-${cleanCode}`;
+    const newRow = {
+      id: newId,
+      jenis,
+      code: cleanCode,
+      bidangCode: bCode,
+      subBidangCode: subCode,
+      nama: cleanNama,
+      status: 'aktif'
+    };
+
+    // Jika sedang edit dan kodenya berubah -> nonaktifkan kode lama & simpan kode baru dalam 1 transaksi atomik
+    if (editingParamTarget && editingParamTarget.oldCode && editingParamTarget.oldCode !== cleanCode) {
+      const oldId = `${idPrefix}-${editingParamTarget.oldCode}`;
+      const hideOldRow = {
+        id: oldId,
+        jenis,
+        code: editingParamTarget.oldCode,
+        bidangCode: bCode,
+        subBidangCode: subCode,
+        nama: cleanNama,
+        status: 'hapus'
+      };
+      mutateData("upsert_batch", "parameter_siskeudes", [hideOldRow, newRow], "id");
+    } else {
+      mutateData("upsert", "parameter_siskeudes", newRow, "id", newId);
+    }
+
+    setShowParamModal(false);
+    setEditingParamTarget(null);
+  };
+
+  const handleDeleteParamSiskeudes = (jenis, item) => {
+    if (!item) return;
+    const labelJenis = jenis === 'sub_bidang' ? 'Sub Bidang' : 'Parameter Kegiatan';
+    const idPrefix = jenis === 'sub_bidang' ? 'sub' : 'keg';
+    const targetId = `${idPrefix}-${item.code}`;
+
+    openConfirmModal(
+      `Hapus ${labelJenis} ${item.code}?`,
+      `Parameter "${item.code} - ${item.nama}" akan dihapus dari daftar Parameter Siskeudes. Kegiatan APBDes yang sudah ada TIDAK akan terhapus.`,
+      () => {
+        if (item.isDefault) {
+          // Item bawaan PDF: tandai status 'hapus' di sheet agar tidak muncul lagi
+          mutateData("upsert", "parameter_siskeudes", {
+            id: targetId,
+            jenis,
+            code: item.code,
+            bidangCode: item.bidangCode || extractBidangCode(item.code),
+            subBidangCode: jenis === 'sub_bidang' ? '' : (item.subBidangCode || extractSubBidangCode(item.code)),
+            nama: item.nama,
+            status: 'hapus'
+          }, "id", targetId);
+        } else {
+          // Item tambahan murni: hapus baris dari Google Sheets
+          mutateData("delete", "parameter_siskeudes", null, "id", targetId);
+        }
+      }
+    );
   };
 
   const handleSaveRekening = (e) => {
@@ -2476,10 +2666,6 @@ function App() {
       title: 'Penyesuaian Anggaran & Potongan BPKD',
       subtitle: 'Catat penyesuaian dana masuk (non-RKD) dan pemotongan/pengurangan langsung tanpa menambah nomor urut SPP.'
     },
-    arus_kas: {
-      title: 'Arus Kas Operasional',
-      subtitle: 'Buku kas masuk & keluar operasional desa secara kronologis dan terperinci.'
-    },
     laporan: {
       title: 'Laporan APBDes',
       subtitle: 'Rekapitulasi resmi laporan pertanggungjawaban anggaran siap cetak.'
@@ -2510,7 +2696,6 @@ function App() {
       items: [
         { id: 'transaksi', label: 'SPP Kegiatan' },
         ...(isAdmin ? [{ id: 'penyesuaian', label: 'Penyesuaian' }] : []),
-        ...(isAdmin ? [{ id: 'arus_kas', label: 'Arus Kas' }] : []),
         { id: 'laporan', label: 'Laporan' }
       ]
     }
@@ -3104,6 +3289,8 @@ function App() {
             kodeRekeningList={kodeRekeningList}
             pelaksanaList={pelaksanaList}
             kegiatanList={kegiatanList}
+            mergedSubBidangs={mergedSiskeudesParams.subBidangs}
+            mergedKegiatanParams={mergedSiskeudesParams.kegiatanParams}
             setNewSumber={setNewSumber}
             setIsEditingSumber={setIsEditingSumber}
             setShowSumberDanaModal={setShowSumberDanaModal}
@@ -3122,6 +3309,9 @@ function App() {
             handleDeletePelaksana={handleDeletePelaksana}
             onSyncBidangSiskeudes={handleSyncBidangSiskeudes}
             onUseParameterKegiatan={handleUseParameterKegiatan}
+            onOpenAddParam={handleOpenAddParam}
+            onOpenEditParam={handleOpenEditParam}
+            onDeleteParam={handleDeleteParamSiskeudes}
           />
         )}
 
@@ -3168,6 +3358,9 @@ function App() {
             setShowKegiatanModal={setShowKegiatanModal}
             handleDeleteKegiatan={handleDeleteKegiatan}
             realisasiKegiatanMap={realisasiKegiatanMap}
+            mergedSubBidangs={mergedSiskeudesParams.subBidangs}
+            mergedSubBidangMap={mergedSiskeudesParams.subBidangMap}
+            mergedKegiatanMap={mergedSiskeudesParams.kegiatanMap}
             onOpenParameterCatalog={() => {
               setRefSubTab('parameter_siskeudes');
               setActiveTab('referensi');
@@ -3249,56 +3442,6 @@ function App() {
             onSavePenyesuaian={handleSavePenyesuaian}
             onSavePenyesuaianPair={handleSavePenyesuaianPair}
             onDeletePenyesuaian={handleDeletePenyesuaian}
-          />
-        )}
-
-        {activeTab === 'arus_kas' && isAdmin && (
-          <ArusKasTab
-            isAdmin={canEdit}
-            ak_totalPemasukanLunas={ak_totalPemasukanLunas}
-            ak_totalPengeluaranLunas={ak_totalPengeluaranLunas}
-            ak_saldoKasAktif={ak_saldoKasAktif}
-            ak_totalPiutang={ak_totalPiutang}
-            ak_totalHutang={ak_totalHutang}
-            ak_editingId={ak_editingId}
-            ak_formType={ak_formType}
-            setAk_formType={setAk_formType}
-            ak_formCategory={ak_formCategory}
-            setAk_formCategory={setAk_formCategory}
-            ak_formDate={ak_formDate}
-            setAk_formDate={setAk_formDate}
-            ak_formStatus={ak_formStatus}
-            setAk_formStatus={setAk_formStatus}
-            ak_formUraian={ak_formUraian}
-            setAk_formUraian={setAk_formUraian}
-            ak_formQty={ak_formQty}
-            setAk_formQty={setAk_formQty}
-            ak_formSatuan={ak_formSatuan}
-            setAk_formSatuan={setAk_formSatuan}
-            ak_formHarga={ak_formHarga}
-            setAk_formHarga={setAk_formHarga}
-            ak_formKeterangan={ak_formKeterangan}
-            setAk_formKeterangan={setAk_formKeterangan}
-            ak_liveJumlah={ak_liveJumlah}
-            ak_handleAddTransaction={ak_handleAddTransaction}
-            ak_resetForm={ak_resetForm}
-            ak_searchQuery={ak_searchQuery}
-            setAk_searchQuery={setAk_searchQuery}
-            ak_filterType={ak_filterType}
-            setAk_filterType={setAk_filterType}
-            ak_filterStatus={ak_filterStatus}
-            setAk_filterStatus={setAk_filterStatus}
-            ak_paginatedTransactions={ak_paginatedTransactions}
-            ak_currentPage={ak_currentPage}
-            setAk_currentPage={setAk_currentPage}
-            ak_totalPages={ak_totalPages}
-            ak_itemsPerPage={ak_itemsPerPage}
-            kegiatanList={kegiatanList}
-            handleExportCSV={handleExportCSV}
-            ak_handleToggleStatus={ak_handleToggleStatus}
-            ak_handleEditTransactionInit={ak_handleEditTransactionInit}
-            ak_handleDeleteTransaction={ak_handleDeleteTransaction}
-            triggerNotification={triggerNotification}
           />
         )}
 
@@ -3500,6 +3643,19 @@ function App() {
         pelaksanaList={pelaksanaList}
         sumberDanaList={sumberDanaList}
         BULAN_LIST={BULAN_LIST}
+        mergedSubBidangs={mergedSiskeudesParams.subBidangs}
+        mergedKegiatanParams={mergedSiskeudesParams.kegiatanParams}
+        mergedKegiatanMap={mergedSiskeudesParams.kegiatanMap}
+      />
+
+      <ParameterSiskeudesModal
+        show={showParamModal}
+        onClose={() => { setShowParamModal(false); setEditingParamTarget(null); }}
+        onSubmit={handleSaveParamSiskeudes}
+        form={paramForm}
+        setForm={setParamForm}
+        isEditing={Boolean(editingParamTarget)}
+        mergedSubBidangs={mergedSiskeudesParams.subBidangs}
       />
 
       <BelanjaModal

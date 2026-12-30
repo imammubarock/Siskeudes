@@ -18,6 +18,8 @@ export const ReferensiTab = React.memo(({
   kodeRekeningList,
   pelaksanaList,
   kegiatanList = [],
+  mergedSubBidangs = SISKEUDES_SUB_BIDANG,
+  mergedKegiatanParams = SISKEUDES_KEGIATAN_PARAMS,
   setNewSumber,
   setIsEditingSumber,
   setShowSumberDanaModal,
@@ -35,7 +37,10 @@ export const ReferensiTab = React.memo(({
   setShowPelaksanaModal,
   handleDeletePelaksana,
   onSyncBidangSiskeudes,
-  onUseParameterKegiatan
+  onUseParameterKegiatan,
+  onOpenAddParam,
+  onOpenEditParam,
+  onDeleteParam
 }) => {
   const [paramSearch, setParamSearch] = useState('');
   const [paramBidangFilter, setParamBidangFilter] = useState('');
@@ -65,14 +70,14 @@ export const ReferensiTab = React.memo(({
   }, [bidangList]);
 
   const availableParamSubBidangs = useMemo(() => {
-    if (!paramBidangFilter) return SISKEUDES_SUB_BIDANG;
-    return SISKEUDES_SUB_BIDANG.filter((sb) => sb.bidangCode === paramBidangFilter);
-  }, [paramBidangFilter]);
+    if (!paramBidangFilter) return mergedSubBidangs;
+    return mergedSubBidangs.filter((sb) => sb.bidangCode === paramBidangFilter);
+  }, [paramBidangFilter, mergedSubBidangs]);
 
   // Filter hierarki Parameter Siskeudes (Bidang -> Sub Bidang -> Kegiatan)
   const filteredParamTree = useMemo(() => {
     const q = paramSearch.trim().toLowerCase();
-    const matchedKeg = SISKEUDES_KEGIATAN_PARAMS.filter((k) => {
+    const matchedKeg = mergedKegiatanParams.filter((k) => {
       if (paramBidangFilter && k.bidangCode !== paramBidangFilter) return false;
       if (paramSubFilter && k.subBidangCode !== paramSubFilter) return false;
       if (paramOnlyUsed && !usedKegiatanCodes.has(k.code)) return false;
@@ -95,19 +100,19 @@ export const ReferensiTab = React.memo(({
       const b = SISKEUDES_BIDANG[bIdx];
       if (paramBidangFilter && b.code !== paramBidangFilter) continue;
       const subNodes = [];
-      for (let sIdx = 0; sIdx < SISKEUDES_SUB_BIDANG.length; sIdx++) {
-        const sb = SISKEUDES_SUB_BIDANG[sIdx];
+      for (let sIdx = 0; sIdx < mergedSubBidangs.length; sIdx++) {
+        const sb = mergedSubBidangs[sIdx];
         if (sb.bidangCode !== b.code) continue;
         if (paramSubFilter && sb.code !== paramSubFilter) continue;
         const items = kegBySub[sb.code] || [];
-        // Juga cocokkan pencarian pada nama sub bidang
+        // Juga cocokkan pencarian pada nama sub bidang atau tampilkan sub bidang kosong bila tidak ada filter
         const subNameMatch = q && (sb.code.toLowerCase().includes(q) || sb.nama.toLowerCase().includes(q));
         const finalItems = items.length > 0
           ? items
           : (subNameMatch && !paramOnlyUsed
-            ? SISKEUDES_KEGIATAN_PARAMS.filter((k) => k.subBidangCode === sb.code)
+            ? mergedKegiatanParams.filter((k) => k.subBidangCode === sb.code)
             : []);
-        if (finalItems.length > 0) {
+        if (finalItems.length > 0 || (!q && !paramOnlyUsed)) {
           subNodes.push({ ...sb, items: finalItems });
         }
       }
@@ -117,7 +122,7 @@ export const ReferensiTab = React.memo(({
       }
     }
     return { tree, totalMatched: tree.reduce((acc, b) => acc + b.totalItems, 0) };
-  }, [paramSearch, paramBidangFilter, paramSubFilter, paramOnlyUsed, usedKegiatanCodes]);
+  }, [paramSearch, paramBidangFilter, paramSubFilter, paramOnlyUsed, usedKegiatanCodes, mergedSubBidangs, mergedKegiatanParams]);
 
   return (
     <div className="space-y-4 md:space-y-6 animate-fadeIn text-xs md:text-sm">
@@ -137,7 +142,7 @@ export const ReferensiTab = React.memo(({
           {[
             { id: 'sumber_dana', label: 'Sumber Pendanaan' },
             { id: 'bidang', label: 'Klasifikasi Bidang' },
-            { id: 'parameter_siskeudes', label: 'Parameter Siskeudes (252)' },
+            { id: 'parameter_siskeudes', label: `Parameter Siskeudes (${mergedKegiatanParams.length})` },
             { id: 'pelaksana', label: 'Pelaksana (PKA)' }
           ].map(sub => (
             <button
@@ -274,7 +279,7 @@ export const ReferensiTab = React.memo(({
               <div>
                 <h3 className="text-xs font-black text-slate-400 uppercase tracking-wider">Daftar Bidang Penyelenggaraan Desa</h3>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Standar resmi Siskeudes {SISKEUDES_PARAM_META.kabupaten}: Kode <span className="font-mono font-bold">01</span> s/d <span className="font-mono font-bold">05</span> ({SISKEUDES_SUB_BIDANG.length} Sub Bidang).
+                  Standar resmi Siskeudes {SISKEUDES_PARAM_META.kabupaten}: Kode <span className="font-mono font-bold">01</span> s/d <span className="font-mono font-bold">05</span> ({mergedSubBidangs.length} Sub Bidang).
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -308,8 +313,8 @@ export const ReferensiTab = React.memo(({
             <div className="md:hidden space-y-2">
               {bidangList.map((b) => {
                 const normCode = normalizeSiskeudesCode(b.code);
-                const subCount = SISKEUDES_SUB_BIDANG.filter((sb) => sb.bidangCode === normCode).length;
-                const kegParamCount = SISKEUDES_KEGIATAN_PARAMS.filter((k) => k.bidangCode === normCode).length;
+                const subCount = mergedSubBidangs.filter((sb) => sb.bidangCode === normCode).length;
+                const kegParamCount = mergedKegiatanParams.filter((k) => k.bidangCode === normCode).length;
                 return (
                 <div key={`m-${b.id}`} className="bg-slate-50/70 border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2">
                   <div className="min-w-0">
@@ -372,8 +377,8 @@ export const ReferensiTab = React.memo(({
                 <tbody className="divide-y divide-slate-150 font-semibold text-slate-700">
                   {bidangList.map((b, idx) => {
                     const normCode = normalizeSiskeudesCode(b.code);
-                    const subCount = SISKEUDES_SUB_BIDANG.filter((sb) => sb.bidangCode === normCode).length;
-                    const kegParamCount = SISKEUDES_KEGIATAN_PARAMS.filter((k) => k.bidangCode === normCode).length;
+                    const subCount = mergedSubBidangs.filter((sb) => sb.bidangCode === normCode).length;
+                    const kegParamCount = mergedKegiatanParams.filter((k) => k.bidangCode === normCode).length;
                     return (
                     <tr key={b.id} className="hover:bg-slate-50/50 transition-colors">
                       <td className="p-3 text-center font-bold text-slate-400 bg-slate-50/30">{idx + 1}</td>
@@ -447,13 +452,33 @@ export const ReferensiTab = React.memo(({
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold">
                 <span className="px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-blue-800">{SISKEUDES_BIDANG.length} Bidang</span>
-                <span className="px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-blue-800">{SISKEUDES_SUB_BIDANG.length} Sub Bidang</span>
-                <span className="px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-blue-800">{SISKEUDES_KEGIATAN_PARAMS.length} Kegiatan</span>
+                <span className="px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-blue-800">{mergedSubBidangs.length} Sub Bidang</span>
+                <span className="px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-blue-800">{mergedKegiatanParams.length} Kegiatan</span>
                 <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700">
                   ✓ {usedKegiatanCodes.size} Aktif di APBDes
                 </span>
               </div>
             </div>
+
+            {/* Tombol Tambah Parameter (Khusus Admin) */}
+            {isAdmin && onOpenAddParam && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenAddParam('sub_bidang', paramBidangFilter || '01', '')}
+                  className="bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[11px] px-3 py-2 rounded-xl flex items-center space-x-1 transition-colors"
+                >
+                  <Icons.Plus /> <span>Tambah Sub Bidang</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenAddParam('kegiatan', paramBidangFilter || '01', paramSubFilter || '')}
+                  className="theme-primary-btn font-bold text-[11px] px-3.5 py-2 rounded-xl flex items-center space-x-1"
+                >
+                  <Icons.Plus /> <span>Tambah Parameter Kegiatan</span>
+                </button>
+              </div>
+            )}
 
             {/* Filter & Pencarian Parameter */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
@@ -510,7 +535,7 @@ export const ReferensiTab = React.memo(({
             </div>
 
             <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 px-1">
-              <span>Menampilkan <strong className="text-slate-800">{filteredParamTree.totalMatched}</strong> dari {SISKEUDES_KEGIATAN_PARAMS.length} parameter kegiatan</span>
+              <span>Menampilkan <strong className="text-slate-800">{filteredParamTree.totalMatched}</strong> dari {mergedKegiatanParams.length} parameter kegiatan</span>
               {(paramSearch || paramBidangFilter || paramSubFilter || paramOnlyUsed) && (
                 <button
                   type="button"
@@ -555,7 +580,7 @@ export const ReferensiTab = React.memo(({
                     <div className="divide-y divide-slate-200">
                       {bidang.subBidangs.map((sub) => (
                         <div key={sub.code}>
-                          <div className="px-3.5 md:px-4 py-2 bg-slate-100/80 border-b border-slate-200/80 flex items-center justify-between gap-2">
+                          <div className="px-3.5 md:px-4 py-2 bg-slate-100/80 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
                               <span className="font-mono text-[11px] font-black text-blue-700 shrink-0">
                                 {sub.code}.
@@ -563,15 +588,56 @@ export const ReferensiTab = React.memo(({
                               <span className="text-xs font-extrabold text-slate-800 leading-snug">
                                 {sub.nama}
                               </span>
+                              {sub.isCustom && (
+                                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 shrink-0">
+                                  Custom
+                                </span>
+                              )}
                             </div>
-                            <span className="text-[10px] font-bold text-slate-500 shrink-0">
-                              {sub.items.length}
-                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="text-[10px] font-bold text-slate-500 mr-1">
+                                {sub.items.length}
+                              </span>
+                              {isAdmin && onOpenAddParam && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenAddParam('kegiatan', bidang.code, sub.code)}
+                                  className="text-[10px] font-bold text-blue-700 bg-white hover:bg-blue-50 border border-blue-200 px-2 py-1 rounded-lg"
+                                  title={`Tambah Parameter Kegiatan di ${sub.code}`}
+                                >
+                                  + Kegiatan
+                                </button>
+                              )}
+                              {isAdmin && onOpenEditParam && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenEditParam('sub_bidang', sub)}
+                                  className="text-emerald-700 bg-white hover:bg-emerald-50 border border-slate-200 p-1 rounded-lg"
+                                  title="Edit Sub Bidang"
+                                >
+                                  <Icons.Edit />
+                                </button>
+                              )}
+                              {isAdmin && onDeleteParam && (
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteParam('sub_bidang', sub)}
+                                  className="text-rose-600 bg-white hover:bg-rose-50 border border-slate-200 p-1 rounded-lg"
+                                  title="Hapus Sub Bidang"
+                                >
+                                  <Icons.Trash />
+                                </button>
+                              )}
+                            </div>
                           </div>
 
                           {/* Daftar Kegiatan dalam Sub Bidang */}
                           <div className="divide-y divide-slate-100">
-                            {sub.items.map((item) => {
+                            {sub.items.length === 0 ? (
+                              <div className="px-4 py-2.5 text-[11px] text-slate-400 italic">
+                                Belum ada parameter kegiatan pada sub bidang ini.
+                              </div>
+                            ) : sub.items.map((item) => {
                               const isUsed = usedKegiatanCodes.has(item.code);
                               return (
                                 <div
@@ -588,22 +654,53 @@ export const ReferensiTab = React.memo(({
                                       <p className="text-xs font-semibold text-slate-800 leading-snug">
                                         {item.nama}
                                       </p>
-                                      {isUsed && (
-                                        <span className="inline-block mt-1 text-[9.5px] font-extrabold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full">
-                                          ✓ Terdaftar di APBDes
-                                        </span>
-                                      )}
+                                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                        {isUsed && (
+                                          <span className="inline-block text-[9.5px] font-extrabold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full">
+                                            ✓ Terdaftar di APBDes
+                                          </span>
+                                        )}
+                                        {item.isCustom && (
+                                          <span className="inline-block text-[9.5px] font-extrabold text-indigo-700 bg-indigo-100/80 px-2 py-0.5 rounded-full">
+                                            ✎ Diubah / Ditambah
+                                          </span>
+                                        )}
+                                      </div>
                                     </div>
                                   </div>
 
-                                  {isAdmin && onUseParameterKegiatan && (
-                                    <button
-                                      type="button"
-                                      onClick={() => onUseParameterKegiatan(item)}
-                                      className="self-end sm:self-center shrink-0 text-[10.5px] font-bold px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 transition-colors"
-                                    >
-                                      + Pakai ke APBDes
-                                    </button>
+                                  {isAdmin && (
+                                    <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                                      {onUseParameterKegiatan && (
+                                        <button
+                                          type="button"
+                                          onClick={() => onUseParameterKegiatan(item)}
+                                          className="text-[10.5px] font-bold px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 transition-colors"
+                                        >
+                                          + Pakai ke APBDes
+                                        </button>
+                                      )}
+                                      {onOpenEditParam && (
+                                        <button
+                                          type="button"
+                                          onClick={() => onOpenEditParam('kegiatan', item)}
+                                          className="text-emerald-700 bg-white hover:bg-emerald-50 border border-slate-200 p-1.5 rounded-lg"
+                                          title="Edit Parameter Kegiatan"
+                                        >
+                                          <Icons.Edit />
+                                        </button>
+                                      )}
+                                      {onDeleteParam && (
+                                        <button
+                                          type="button"
+                                          onClick={() => onDeleteParam('kegiatan', item)}
+                                          className="text-rose-600 bg-white hover:bg-rose-50 border border-slate-200 p-1.5 rounded-lg"
+                                          title="Hapus Parameter Kegiatan"
+                                        >
+                                          <Icons.Trash />
+                                        </button>
+                                      )}
+                                    </div>
                                   )}
                                 </div>
                               );

@@ -30,7 +30,7 @@ export const PenyesuaianTab = React.memo(({
   const [formJumlah, setFormJumlah] = useState('');
   const [formKeterangan, setFormKeterangan] = useState('');
 
-  // Rincian multi-kegiatan untuk mode Potongan BKAD/BPKD (misal Siltap Kades + Siltap Perangkat)
+  // Rincian multi-kegiatan untuk mode Potongan BKAD/BPKD
   const [splitRows, setSplitRows] = useState(() => [createEmptySplitRow(1)]);
 
   const [filterTipe, setFilterTipe] = useState('semua'); // 'semua' | 'masuk' | 'potong'
@@ -85,6 +85,18 @@ export const PenyesuaianTab = React.memo(({
       .sort((a, b) => (a.tanggal < b.tanggal ? 1 : a.tanggal > b.tanggal ? -1 : 0));
   }, [penyesuaianList, filterTipe, filterSumber]);
 
+  const filteredTotals = useMemo(() => {
+    let masuk = 0;
+    let potong = 0;
+    for (let i = 0; i < filteredList.length; i++) {
+      const p = filteredList[i];
+      const jml = Number(p.jumlah) || 0;
+      if (String(p.tipe).toLowerCase() === 'masuk') masuk += jml;
+      else if (String(p.tipe).toLowerCase() === 'potong') potong += jml;
+    }
+    return { masuk, potong };
+  }, [filteredList]);
+
   const resetForm = () => {
     setEditingId(null);
     setFormTipe('masuk');
@@ -106,6 +118,7 @@ export const PenyesuaianTab = React.memo(({
     setFormNomorBukti(item.nomorBukti || '');
     setFormJumlah(String(item.jumlah || ''));
     setFormKeterangan(item.keterangan || '');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleUpdateSplitRow = (rowKey, field, val) => {
@@ -186,84 +199,64 @@ export const PenyesuaianTab = React.memo(({
   };
 
   return (
-    <div className="space-y-4 md:space-y-5 text-xs md:text-sm">
-      {/* 1. 3 KARTU RINGKASAN PENYESUAIAN */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        <div className="animate-card-1 arch-card arch-card-hover p-4 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Penyesuaian Dana Masuk (+)</span>
-            <span className="w-7 h-7 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center font-extrabold text-sm">+</span>
+    <div className="space-y-4 text-xs md:text-sm">
+      {/* 1. RINGKASAN PENYESUAIAN (3 KARTU RINGKAS SEJAJAR) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div className="animate-card-1 arch-card arch-card-hover px-3.5 py-3 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Dana Masuk (+)</span>
+            <p className="text-sm md:text-base font-extrabold text-emerald-600 font-mono truncate mt-0.5">
+              <AnimatedNumber value={totalMasuk} duration={800} />
+            </p>
           </div>
-          <p className="text-lg md:text-xl font-extrabold text-emerald-600 font-mono">
-            <AnimatedNumber value={totalMasuk} duration={850} />
-          </p>
-          <p className="text-[10.5px] text-slate-400">Menambah realisasi penerimaan sumber dana (Non-RKD)</p>
+          <span className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-600 flex items-center justify-center font-extrabold text-sm shrink-0">+</span>
         </div>
 
-        <div className="animate-card-2 arch-card arch-card-hover p-4 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Penyesuaian Potong / Kurangi (-)</span>
-            <span className="w-7 h-7 rounded-xl bg-rose-500/15 text-rose-600 flex items-center justify-center font-extrabold text-sm">−</span>
+        <div className="animate-card-2 arch-card arch-card-hover px-3.5 py-3 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Potong / Kurangi (-)</span>
+            <p className="text-sm md:text-base font-extrabold text-rose-600 font-mono truncate mt-0.5">
+              <AnimatedNumber value={totalPotong} duration={800} />
+            </p>
           </div>
-          <p className="text-lg md:text-xl font-extrabold text-rose-600 font-mono">
-            <AnimatedNumber value={totalPotong} duration={850} />
-          </p>
-          <p className="text-[10.5px] text-slate-400">Pemotongan langsung dari pagu kegiatan (tanpa nomor SPP)</p>
+          <span className="w-7 h-7 rounded-lg bg-rose-500/15 text-rose-600 flex items-center justify-center font-extrabold text-sm shrink-0">−</span>
         </div>
 
-        <div className={`animate-card-3 arch-card arch-card-hover p-4 space-y-1.5 ${neto === 0 ? 'border-emerald-300/80' : ''}`}>
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Selisih Neto Penyesuaian</span>
-            <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-              neto === 0 ? 'bg-emerald-500/15 text-emerald-700' : 'bg-amber-500/15 text-amber-700'
-            }`}>
-              {neto === 0 ? 'Berimbang' : neto > 0 ? 'Surplus +' : 'Kurang -'}
-            </span>
+        <div className={`animate-card-3 arch-card arch-card-hover px-3.5 py-3 flex items-center justify-between gap-2 ${neto === 0 ? 'border-emerald-300/80' : ''}`}>
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Selisih Neto</span>
+            <p className={`text-sm md:text-base font-extrabold font-mono truncate mt-0.5 ${neto === 0 ? 'text-emerald-600' : neto > 0 ? 'theme-primary-text' : 'text-rose-600'}`}>
+              <AnimatedNumber value={neto} duration={800} />
+            </p>
           </div>
-          <p className={`text-lg md:text-xl font-extrabold font-mono ${neto === 0 ? 'text-emerald-600' : neto > 0 ? 'theme-primary-text' : 'text-rose-600'}`}>
-            <AnimatedNumber value={neto} duration={850} />
-          </p>
-          <p className="text-[10.5px] text-slate-400">
-            {neto === 0
-              ? 'Saldo RKD tidak berubah (Masuk & Potong seimbang)'
-              : 'Dampak bersih penyesuaian terhadap saldo kas'}
-          </p>
+          <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${
+            neto === 0 ? 'bg-emerald-500/15 text-emerald-700' : 'bg-amber-500/15 text-amber-700'
+          }`}>
+            {neto === 0 ? 'Berimbang' : neto > 0 ? 'Surplus +' : 'Kurang -'}
+          </span>
         </div>
       </div>
 
-      {/* 2. GRID UTAMA: FORM INPUT (KIRI) + RIWAYAT PENYESUAIAN (KANAN) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5">
-        {/* FORM INPUT PENYESUAIAN (KHUSUS ADMIN) */}
-        {isAdmin && (
-          <div className="lg:col-span-5">
-            <div className="arch-card p-4 sm:p-5 space-y-4 lg:sticky lg:top-[76px]">
-              <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-3">
-                <div>
-                  <h3 className="text-sm font-extrabold text-slate-800">
-                    {editingId ? 'Edit Penyesuaian' : 'Catat Penyesuaian'}
-                  </h3>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Non-SPP (tidak mengubah nomor urut SPP)
-                  </p>
-                </div>
-                {editingId && (
-                  <button
-                    type="button"
-                    onClick={resetForm}
-                    className="text-[11px] font-bold text-slate-500 hover:text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg"
-                  >
-                    Batal
-                  </button>
-                )}
-              </div>
+      {/* 2. FORM CATAT PENYESUAIAN (RINGKAS & FULL-WIDTH DI ATAS) */}
+      {isAdmin && (
+        <div className="arch-card p-3.5 sm:p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-2.5">
+            <div className="flex items-center gap-2">
+              <h3 className="text-xs sm:text-sm font-extrabold text-slate-800">
+                {editingId ? 'Edit Penyesuaian' : 'Catat Penyesuaian'}
+              </h3>
+              <span className="text-[10px] font-semibold text-slate-400 hidden sm:inline">
+                • Non-SPP (tidak menambah nomor urut SPP)
+              </span>
+            </div>
 
-              {/* Pilihan Mode Input: Potongan BKAD Multi-Kegiatan vs Input Satuan */}
-              {!editingId && (
-                <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl text-[11px] font-bold">
+            <div className="flex items-center gap-1.5">
+              {!editingId ? (
+                <div className="inline-flex bg-slate-100 p-0.5 rounded-lg text-[10.5px] font-bold">
                   <button
                     type="button"
                     onClick={() => setInputMode('sepasang')}
-                    className={`py-1.5 px-2 rounded-lg transition-all ${
+                    className={`py-1 px-2.5 rounded-md transition-all ${
                       inputMode === 'sepasang' ? 'theme-primary-btn' : 'text-slate-600 hover:text-slate-800'
                     }`}
                   >
@@ -272,420 +265,379 @@ export const PenyesuaianTab = React.memo(({
                   <button
                     type="button"
                     onClick={() => setInputMode('satuan')}
-                    className={`py-1.5 px-2 rounded-lg transition-all ${
+                    className={`py-1 px-2.5 rounded-md transition-all ${
                       inputMode === 'satuan' ? 'theme-primary-btn' : 'text-slate-600 hover:text-slate-800'
                     }`}
                   >
                     Input Satuan (+/-)
                   </button>
                 </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  className="text-[11px] font-bold text-slate-600 hover:text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg"
+                >
+                  ✕ Batal Edit
+                </button>
               )}
+            </div>
+          </div>
 
-              {inputMode === 'sepasang' && !editingId && (
-                <div className="p-2.5 rounded-xl text-[11px] leading-relaxed border" style={{ background: 'var(--theme-primary-soft)', borderColor: 'var(--theme-primary-border)' }}>
-                  <strong className="theme-primary-text">Potongan BKAD ke Banyak Kegiatan:</strong> Masukkan rincian nominal per kegiatan yang dipotong (misal <em>Siltap Kades</em> + <em>Siltap Perangkat</em>). Sistem otomatis mencatat <strong>1 Dana Masuk (+)</strong> sebesar totalnya &amp; memotong masing-masing pagu kegiatan secara akurat.
-                </div>
-              )}
+          <form onSubmit={handleSubmit} className="space-y-2.5 text-xs font-bold">
+            {/* Baris 1: Tanggal, No. Bukti, Sumber Dana, Uraian (4 kolom sejajar) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
+              <div className="lg:col-span-2">
+                <label className="block text-[9.5px] text-slate-400 uppercase tracking-wider mb-0.5">Tanggal</label>
+                <input
+                  type="date"
+                  required
+                  value={formTanggal}
+                  onChange={(e) => setFormTanggal(e.target.value)}
+                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-mono bg-white"
+                />
+              </div>
 
-              <form onSubmit={handleSubmit} className="space-y-3 text-xs font-bold">
-                {/* Pilih Tipe Penyesuaian (hanya di mode satuan / edit) */}
-                {(inputMode === 'satuan' || editingId) && (
-                  <div>
-                    <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Jenis Penyesuaian</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setFormTipe('masuk')}
-                        className={`py-2 px-2.5 rounded-xl border text-xs font-extrabold transition-all ${
-                          formTipe === 'masuk'
-                            ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700'
-                            : 'bg-white/70 border-slate-200 text-slate-500'
-                        }`}
-                      >
-                        + Dana Masuk
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFormTipe('potong')}
-                        className={`py-2 px-2.5 rounded-xl border text-xs font-extrabold transition-all ${
-                          formTipe === 'potong'
-                            ? 'bg-rose-500/15 border-rose-500 text-rose-700'
-                            : 'bg-white/70 border-slate-200 text-slate-500'
-                        }`}
-                      >
-                        − Potong / Kurangi
-                      </button>
-                    </div>
-                  </div>
-                )}
+              <div className="lg:col-span-2">
+                <label className="block text-[9.5px] text-slate-400 uppercase tracking-wider mb-0.5">No. Bukti / Ref</label>
+                <input
+                  type="text"
+                  value={formNomorBukti}
+                  onChange={(e) => setFormNomorBukti(e.target.value)}
+                  placeholder="BKAD/BPJS/01"
+                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-mono bg-white"
+                />
+              </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Tanggal</label>
-                    <input
-                      type="date"
-                      required
-                      value={formTanggal}
-                      onChange={(e) => setFormTanggal(e.target.value)}
-                      className="w-full p-2 border border-slate-200 rounded-xl text-xs font-mono bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">No. Bukti / Ref</label>
-                    <input
-                      type="text"
-                      value={formNomorBukti}
-                      onChange={(e) => setFormNomorBukti(e.target.value)}
-                      placeholder="Mis: BKAD/BPJS/01"
-                      className="w-full p-2 border border-slate-200 rounded-xl text-xs font-mono bg-white"
-                    />
-                  </div>
-                </div>
+              <div className="lg:col-span-3">
+                <label className="block text-[9.5px] text-slate-400 uppercase tracking-wider mb-0.5">Sumber Dana</label>
+                <select
+                  required
+                  value={activeSumberCode}
+                  onChange={(e) => {
+                    setFormSumberCode(e.target.value);
+                    setFormKegiatanId('');
+                    setSplitRows([createEmptySplitRow(1)]);
+                  }}
+                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-bold bg-white"
+                >
+                  {sumberDanaList.map((s) => (
+                    <option key={s.code} value={s.code}>
+                      {s.code} - {s.nama}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-                <div>
-                  <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Sumber Dana</label>
-                  <select
-                    required
-                    value={activeSumberCode}
-                    onChange={(e) => {
-                      setFormSumberCode(e.target.value);
-                      setFormKegiatanId('');
-                      setSplitRows([createEmptySplitRow(1)]);
-                    }}
-                    className="w-full p-2 border border-slate-200 rounded-xl text-xs font-bold bg-white"
-                  >
-                    {sumberDanaList.map((s) => (
-                      <option key={s.code} value={s.code}>
-                        {s.code} - {s.nama}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div className="lg:col-span-5">
+                <label className="block text-[9.5px] text-slate-400 uppercase tracking-wider mb-0.5">Uraian / Keterangan</label>
+                <input
+                  type="text"
+                  required
+                  value={formKeterangan}
+                  onChange={(e) => setFormKeterangan(e.target.value)}
+                  placeholder="Contoh: Potongan langsung BKAD untuk Iuran BPJS Kesehatan 4%"
+                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white"
+                />
+              </div>
+            </div>
 
-                {/* RINCIAN MULTI-KEGIATAN (MODE POTONGAN BKAD) */}
-                {inputMode === 'sepasang' && !editingId ? (
-                  <div className="space-y-2 pt-1">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[10px] text-slate-400 uppercase tracking-wider">
-                        Rincian Kegiatan yang Dipotong ({splitRows.length})
-                      </label>
-                      <button
-                        type="button"
-                        onClick={handleAddSplitRow}
-                        className="text-[11px] font-extrabold theme-primary-text hover:underline flex items-center gap-0.5"
-                      >
-                        <span>+ Tambah Kegiatan</span>
-                      </button>
-                    </div>
-
-                    <div className="space-y-2 max-h-[260px] overflow-y-auto pr-0.5">
-                      {splitRows.map((row, idx) => (
-                        <div key={row.rowKey} className="p-2.5 rounded-xl bg-slate-50/90 border border-slate-200/90 space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[10px] font-extrabold text-slate-400">Kegiatan #{idx + 1}</span>
-                            {splitRows.length > 1 && (
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveSplitRow(row.rowKey)}
-                                className="text-[10px] font-bold text-rose-600 hover:underline"
-                              >
-                                Hapus
-                              </button>
-                            )}
-                          </div>
-                          <select
-                            required
-                            value={row.kegiatanId}
-                            onChange={(e) => handleUpdateSplitRow(row.rowKey, 'kegiatanId', e.target.value)}
-                            className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white"
-                          >
-                            <option value="">— Pilih Kegiatan yang Dipotong —</option>
-                            {kegiatanSesuaiSumber.map((k) => (
-                              <option key={k.id} value={k.id}>
-                                {k.code ? `[${k.code}] ` : ''}{k.nama}
-                              </option>
-                            ))}
-                          </select>
-                          <input
-                            type="number"
-                            required
-                            min="1"
-                            step="any"
-                            value={row.jumlah}
-                            onChange={(e) => handleUpdateSplitRow(row.rowKey, 'jumlah', e.target.value)}
-                            placeholder="Nominal potongan kegiatan ini (Rp)"
-                            className="w-full p-2 border border-slate-200 rounded-xl text-xs font-mono font-extrabold bg-white"
-                          />
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Ringkasan Otomatis Total Masuk (+) & Total Potong (-) */}
-                    <div className="p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200 flex items-center justify-between text-xs">
-                      <span className="font-bold text-emerald-800">Total Otomatis (+Masuk &amp; −Potong):</span>
-                      <span className="font-mono font-black text-emerald-700">{formatRupiah(totalSplitNominal)}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    {/* MODE SATUAN / EDIT */}
-                    {formTipe === 'potong' && (
-                      <div>
-                        <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">
-                          Dipetik / Dipotong dari Kegiatan
-                        </label>
+            {/* Baris 2: Rincian Multi-Kegiatan (Mode BKAD) ATAU Input Satuan (+/-) */}
+            {inputMode === 'sepasang' && !editingId ? (
+              <div className="rounded-xl bg-slate-50/90 border border-slate-200/80 p-2.5 space-y-2">
+                <div className="space-y-1.5 max-h-[190px] overflow-y-auto pr-0.5">
+                  {splitRows.map((row, idx) => (
+                    <div key={row.rowKey} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                      <div className="sm:col-span-7 flex items-center gap-1.5">
+                        <span className="text-[10px] font-mono font-bold text-slate-400 w-5 text-center shrink-0">#{idx + 1}</span>
                         <select
-                          value={formKegiatanId}
-                          onChange={(e) => setFormKegiatanId(e.target.value)}
-                          className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white"
+                          required
+                          value={row.kegiatanId}
+                          onChange={(e) => handleUpdateSplitRow(row.rowKey, 'kegiatanId', e.target.value)}
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white"
                         >
-                          <option value="">— Umum / Tanpa Tautan Kegiatan —</option>
+                          <option value="">— Pilih Kegiatan yang Dipotong —</option>
                           {kegiatanSesuaiSumber.map((k) => (
                             <option key={k.id} value={k.id}>
                               {k.code ? `[${k.code}] ` : ''}{k.nama}
                             </option>
                           ))}
                         </select>
-                        <p className="text-[10px] text-slate-400 font-medium mt-1">
-                          Nominal potongan langsung mengurangi sisa pagu kegiatan yang dipilih.
-                        </p>
                       </div>
-                    )}
-
-                    <div>
-                      <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Nominal (Rp)</label>
-                      <input
-                        type="number"
-                        required
-                        min="1"
-                        step="any"
-                        value={formJumlah}
-                        onChange={(e) => setFormJumlah(e.target.value)}
-                        placeholder="Contoh: 3625490"
-                        className="w-full p-2.5 border border-slate-200 rounded-xl text-sm font-mono font-extrabold bg-white"
-                      />
-                      {Number(formJumlah) > 0 && (
-                        <p className="text-[10.5px] font-mono theme-primary-text mt-1">
-                          {formatRupiah(Number(formJumlah))}
-                        </p>
-                      )}
+                      <div className="sm:col-span-4">
+                        <input
+                          type="number"
+                          required
+                          min="1"
+                          step="any"
+                          value={row.jumlah}
+                          onChange={(e) => handleUpdateSplitRow(row.rowKey, 'jumlah', e.target.value)}
+                          placeholder="Nominal potongan (Rp)"
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-mono font-extrabold text-right bg-white"
+                        />
+                      </div>
+                      <div className="sm:col-span-1 flex justify-end">
+                        {splitRows.length > 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSplitRow(row.rowKey)}
+                            className="text-rose-600 hover:bg-rose-50 border border-slate-200 bg-white px-2 py-1 rounded-lg text-[10.5px] font-bold"
+                            title="Hapus baris"
+                          >
+                            ✕
+                          </button>
+                        ) : (
+                          <span className="text-[10px] text-slate-300 px-2">—</span>
+                        )}
+                      </div>
                     </div>
-                  </>
-                )}
+                  ))}
+                </div>
 
-                <div>
-                  <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Uraian / Keterangan</label>
-                  <textarea
+                {/* Action Bar Ringkas: Tambah Baris + Total Otomatis + Simpan */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80">
+                  <button
+                    type="button"
+                    onClick={handleAddSplitRow}
+                    className="text-[11px] font-extrabold theme-primary-text bg-white border border-slate-200 hover:border-blue-300 px-2.5 py-1.5 rounded-lg"
+                  >
+                    + Tambah Kegiatan
+                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2.5 ml-auto">
+                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                      Total (+Masuk &amp; −Potong): <strong className="font-mono">{formatRupiah(totalSplitNominal)}</strong>
+                    </span>
+                    <button
+                      type="submit"
+                      className="theme-primary-btn py-1.5 px-4 rounded-lg text-xs font-extrabold flex items-center gap-1"
+                    >
+                      <Icons.Plus />
+                      <span>Simpan ({splitRows.length} Potongan)</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-end pt-0.5">
+                <div className="lg:col-span-3">
+                  <label className="block text-[9.5px] text-slate-400 uppercase tracking-wider mb-0.5">Jenis</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setFormTipe('masuk')}
+                      className={`py-1.5 px-2 rounded-lg border text-[11px] font-extrabold transition-all ${
+                        formTipe === 'masuk'
+                          ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700'
+                          : 'bg-white border-slate-200 text-slate-500'
+                      }`}
+                    >
+                      + Masuk
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFormTipe('potong')}
+                      className={`py-1.5 px-2 rounded-lg border text-[11px] font-extrabold transition-all ${
+                        formTipe === 'potong'
+                          ? 'bg-rose-500/15 border-rose-500 text-rose-700'
+                          : 'bg-white border-slate-200 text-slate-500'
+                      }`}
+                    >
+                      − Potong
+                    </button>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-4">
+                  <label className="block text-[9.5px] text-slate-400 uppercase tracking-wider mb-0.5">
+                    Kegiatan Terpotong {formTipe === 'masuk' ? '(Opsional / Nonaktif)' : ''}
+                  </label>
+                  <select
+                    disabled={formTipe === 'masuk'}
+                    value={formTipe === 'potong' ? formKegiatanId : ''}
+                    onChange={(e) => setFormKegiatanId(e.target.value)}
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white disabled:bg-slate-100 disabled:text-slate-400"
+                  >
+                    <option value="">— Umum / Tanpa Tautan Kegiatan —</option>
+                    {kegiatanSesuaiSumber.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.code ? `[${k.code}] ` : ''}{k.nama}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="lg:col-span-3">
+                  <label className="block text-[9.5px] text-slate-400 uppercase tracking-wider mb-0.5">
+                    Nominal (Rp) {Number(formJumlah) > 0 ? `• ${formatRupiah(Number(formJumlah))}` : ''}
+                  </label>
+                  <input
+                    type="number"
                     required
-                    rows={2}
-                    value={formKeterangan}
-                    onChange={(e) => setFormKeterangan(e.target.value)}
-                    placeholder="Contoh: Potongan langsung BKAD untuk Iuran BPJS Kesehatan 4%"
-                    className="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white"
+                    min="1"
+                    step="any"
+                    value={formJumlah}
+                    onChange={(e) => setFormJumlah(e.target.value)}
+                    placeholder="Contoh: 3625490"
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-mono font-extrabold text-right bg-white"
                   />
                 </div>
 
-                <button
-                  type="submit"
-                  className="w-full theme-primary-btn py-2.5 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5"
-                >
-                  <Icons.Plus />
-                  <span>
-                    {editingId
-                      ? 'Simpan Perubahan'
-                      : inputMode === 'sepasang'
-                      ? `Simpan (+Masuk & ${splitRows.length} Potongan)`
-                      : formTipe === 'masuk'
-                      ? 'Simpan Penyesuaian Dana Masuk (+)'
-                      : 'Simpan Penyesuaian Potong (-)'}
-                  </span>
-                </button>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* DAFTAR RIWAYAT PENYESUAIAN */}
-        <div className={isAdmin ? 'lg:col-span-7' : 'lg:col-span-12'}>
-          <div className="arch-card overflow-hidden">
-            <div className="p-4 sm:p-5 border-b border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-extrabold text-slate-800">Daftar Jurnal Penyesuaian</h3>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  Penambahan dana non-RKD &amp; potongan langsung per kegiatan (BKAD / BPJS)
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={filterSumber}
-                  onChange={(e) => setFilterSumber(e.target.value)}
-                  className="p-1.5 px-2.5 border border-slate-200 rounded-xl text-[11px] font-bold bg-white"
-                >
-                  <option value="">Semua Sumber</option>
-                  {sumberDanaList.map((s) => (
-                    <option key={s.code} value={s.code}>{s.code}</option>
-                  ))}
-                </select>
-                <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-bold">
-                  {[
-                    { id: 'semua', label: 'Semua' },
-                    { id: 'masuk', label: 'Masuk (+)' },
-                    { id: 'potong', label: 'Potong (-)' }
-                  ].map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setFilterTipe(tab.id)}
-                      className={`px-2.5 py-1 rounded-lg transition-colors ${
-                        filterTipe === tab.id ? 'theme-primary-btn' : 'text-slate-600 hover:text-slate-800'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
+                <div className="lg:col-span-2">
+                  <button
+                    type="submit"
+                    className="w-full theme-primary-btn py-1.5 px-3 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1"
+                  >
+                    <Icons.Plus />
+                    <span>{editingId ? 'Simpan' : 'Catat'}</span>
+                  </button>
                 </div>
               </div>
-            </div>
-
-            {filteredList.length === 0 ? (
-              <EmptyState
-                icon="folder"
-                title="Belum ada catatan penyesuaian"
-                subtitle="Gunakan mode Potongan BKAD (Multi) untuk mencatat 1 Dana Masuk + potongan dari beberapa kegiatan (misal Siltap Kades & Siltap Perangkat) tanpa menambah nomor urut SPP."
-              />
-            ) : (
-              <>
-                {/* TAMPILAN KARTU KHUSUS HP */}
-                <div className="md:hidden divide-y divide-slate-100">
-                  {filteredList.map((item) => {
-                    const isMasuk = String(item.tipe).toLowerCase() === 'masuk';
-                    const keg = item.kegiatanId ? kegiatanById[item.kegiatanId] : null;
-                    const warna = sumberWarnaMap[item.sumberCode] || 'slate';
-                    return (
-                      <div key={`m-${item.id}`} className="p-3.5 space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                              isMasuk ? 'bg-emerald-500/15 text-emerald-700' : 'bg-rose-500/15 text-rose-700'
-                            }`}>
-                              {isMasuk ? '+ DANA MASUK' : '− POTONG'}
-                            </span>
-                            <span className={`px-2 py-0.5 rounded text-[9.5px] font-black uppercase text-white ${getWarnaBg(warna)}`}>
-                              {item.sumberCode}
-                            </span>
-                            <span className="text-[10.5px] font-mono text-slate-400">{item.tanggal}</span>
-                          </div>
-                          <span className={`font-mono text-xs font-black shrink-0 ${isMasuk ? 'text-emerald-600' : 'text-rose-600'}`}>
-                            {isMasuk ? '+' : '-'}{formatRupiah(item.jumlah)}
-                          </span>
-                        </div>
-                        <p className="text-xs font-bold text-slate-800 leading-snug">{item.keterangan}</p>
-                        {keg && (
-                          <p className="text-[10.5px] text-slate-500">
-                            Dipotong dari: <strong className="text-slate-700">{keg.nama}</strong>
-                          </p>
-                        )}
-                        <div className="flex items-center justify-between pt-1">
-                          <span className="text-[10px] font-mono text-slate-400">Ref: {item.nomorBukti || '-'}</span>
-                          {isAdmin && (
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                onClick={() => handleEditInit(item)}
-                                className="text-emerald-700 bg-white border border-slate-200 p-1.5 rounded-lg"
-                              >
-                                <Icons.Edit />
-                              </button>
-                              <button
-                                onClick={() => onDeletePenyesuaian(item.id)}
-                                className="text-rose-600 bg-white border border-slate-200 p-1.5 rounded-lg"
-                              >
-                                <Icons.Trash />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* TAMPILAN TABEL DESKTOP */}
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-100 text-[10.5px] font-bold text-slate-500 uppercase">
-                        <th className="py-3 px-4 w-28">Tanggal</th>
-                        <th className="py-3 px-3 w-24">Tipe</th>
-                        <th className="py-3 px-3 w-20">Sumber</th>
-                        <th className="py-3 px-3">Uraian &amp; Kegiatan Terpotong</th>
-                        <th className="py-3 px-4 text-right w-36">Nominal</th>
-                        {isAdmin && <th className="py-3 px-3 text-center w-20">Aksi</th>}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredList.map((item) => {
-                        const isMasuk = String(item.tipe).toLowerCase() === 'masuk';
-                        const keg = item.kegiatanId ? kegiatanById[item.kegiatanId] : null;
-                        const warna = sumberWarnaMap[item.sumberCode] || 'slate';
-                        return (
-                          <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                            <td className="py-3 px-4 font-mono text-slate-500 font-semibold">{item.tanggal}</td>
-                            <td className="py-3 px-3">
-                              <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                                isMasuk ? 'bg-emerald-500/15 text-emerald-700' : 'bg-rose-500/15 text-rose-700'
-                              }`}>
-                                {isMasuk ? '+ MASUK' : '− POTONG'}
-                              </span>
-                            </td>
-                            <td className="py-3 px-3">
-                              <span className={`px-2 py-0.5 rounded text-[9.5px] font-black uppercase text-white ${getWarnaBg(warna)}`}>
-                                {item.sumberCode}
-                              </span>
-                            </td>
-                            <td className="py-3 px-3 space-y-0.5">
-                              <p className="font-bold text-slate-800">{item.keterangan}</p>
-                              <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-slate-400">
-                                {item.nomorBukti && <span className="font-mono">Ref: {item.nomorBukti}</span>}
-                                {keg && (
-                                  <span className="text-rose-600 font-semibold">
-                                    &bull; Kegiatan: {keg.nama}
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                            <td className={`py-3 px-4 text-right font-mono font-extrabold ${isMasuk ? 'text-emerald-600' : 'text-rose-600'}`}>
-                              {isMasuk ? '+' : '-'}{formatRupiah(item.jumlah)}
-                            </td>
-                            {isAdmin && (
-                              <td className="py-3 px-3 text-center">
-                                <div className="flex justify-center gap-1.5">
-                                  <button
-                                    onClick={() => handleEditInit(item)}
-                                    className="text-emerald-700 hover:bg-emerald-50 p-1 rounded"
-                                    title="Edit Penyesuaian"
-                                  >
-                                    <Icons.Edit />
-                                  </button>
-                                  <button
-                                    onClick={() => onDeletePenyesuaian(item.id)}
-                                    className="text-rose-600 hover:bg-rose-50 p-1 rounded"
-                                    title="Hapus Penyesuaian"
-                                  >
-                                    <Icons.Trash />
-                                  </button>
-                                </div>
-                              </td>
-                            )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </>
             )}
+          </form>
+        </div>
+      )}
+
+      {/* 3. DAFTAR JURNAL PENYESUAIAN (MODEL TABEL PENUH DI BAWAH FORM) */}
+      <div className="arch-card overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <h3 className="text-sm font-extrabold text-slate-800">Daftar Jurnal Penyesuaian</h3>
+            <p className="text-[11px] text-slate-400">
+              Total {filteredList.length} entri penyesuaian dana non-RKD &amp; potongan langsung per kegiatan
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={filterSumber}
+              onChange={(e) => setFilterSumber(e.target.value)}
+              className="p-1.5 px-2.5 border border-slate-200 rounded-lg text-[11px] font-bold bg-white"
+            >
+              <option value="">Semua Sumber</option>
+              {sumberDanaList.map((s) => (
+                <option key={s.code} value={s.code}>{s.code}</option>
+              ))}
+            </select>
+            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold">
+              {[
+                { id: 'semua', label: 'Semua' },
+                { id: 'masuk', label: 'Masuk (+)' },
+                { id: 'potong', label: 'Potong (-)' }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilterTipe(tab.id)}
+                  className={`px-2.5 py-1 rounded-md transition-colors ${
+                    filterTipe === tab.id ? 'theme-primary-btn' : 'text-slate-600 hover:text-slate-800'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
+
+        {filteredList.length === 0 ? (
+          <EmptyState
+            icon="folder"
+            title="Belum ada catatan penyesuaian"
+            subtitle="Gunakan form Catat Penyesuaian di atas untuk mencatat Dana Masuk non-RKD dan Potongan BKAD tanpa menambah nomor urut SPP."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs min-w-[760px]">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-[10.5px] font-bold text-slate-500 uppercase">
+                  <th className="py-2.5 px-3 text-center w-10">No</th>
+                  <th className="py-2.5 px-3 w-24">Tanggal</th>
+                  <th className="py-2.5 px-3 w-28">No. Bukti</th>
+                  <th className="py-2.5 px-3 w-20">Sumber</th>
+                  <th className="py-2.5 px-3 w-24">Tipe</th>
+                  <th className="py-2.5 px-3">Uraian &amp; Kegiatan Terpotong</th>
+                  <th className="py-2.5 px-3 text-right w-32">Masuk (+)</th>
+                  <th className="py-2.5 px-3 text-right w-32">Potong (-)</th>
+                  {isAdmin && <th className="py-2.5 px-3 text-center w-20">Aksi</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredList.map((item, idx) => {
+                  const isMasuk = String(item.tipe).toLowerCase() === 'masuk';
+                  const keg = item.kegiatanId ? kegiatanById[item.kegiatanId] : null;
+                  const warna = sumberWarnaMap[item.sumberCode] || 'slate';
+                  return (
+                    <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-2.5 px-3 text-center font-mono text-slate-400 font-semibold">{idx + 1}</td>
+                      <td className="py-2.5 px-3 font-mono text-slate-600 font-semibold whitespace-nowrap">{item.tanggal}</td>
+                      <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500">{item.nomorBukti || '-'}</td>
+                      <td className="py-2.5 px-3">
+                        <span className={`px-2 py-0.5 rounded text-[9.5px] font-black uppercase text-white ${getWarnaBg(warna)}`}>
+                          {item.sumberCode}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold whitespace-nowrap ${
+                          isMasuk ? 'bg-emerald-500/15 text-emerald-700' : 'bg-rose-500/15 text-rose-700'
+                        }`}>
+                          {isMasuk ? '+ MASUK' : '− POTONG'}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <p className="font-bold text-slate-800 leading-snug">{item.keterangan}</p>
+                        {keg && (
+                          <p className="text-[10.5px] text-rose-600 font-semibold mt-0.5">
+                            Kegiatan: {keg.code ? `[${keg.code}] ` : ''}{keg.nama}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-extrabold text-emerald-600 whitespace-nowrap">
+                        {isMasuk ? formatRupiah(item.jumlah) : <span className="text-slate-300">—</span>}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-extrabold text-rose-600 whitespace-nowrap">
+                        {!isMasuk ? formatRupiah(item.jumlah) : <span className="text-slate-300">—</span>}
+                      </td>
+                      {isAdmin && (
+                        <td className="py-2.5 px-3 text-center">
+                          <div className="flex justify-center gap-1">
+                            <button
+                              onClick={() => handleEditInit(item)}
+                              className="text-emerald-700 hover:bg-emerald-50 p-1 rounded"
+                              title="Edit Penyesuaian"
+                            >
+                              <Icons.Edit />
+                            </button>
+                            <button
+                              onClick={() => onDeletePenyesuaian(item.id)}
+                              className="text-rose-600 hover:bg-rose-50 p-1 rounded"
+                              title="Hapus Penyesuaian"
+                            >
+                              <Icons.Trash />
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="border-t-2 border-slate-200 bg-slate-50/90 font-extrabold text-xs">
+                  <td colSpan={6} className="py-2.5 px-3 text-right uppercase text-[10.5px] text-slate-500 tracking-wider">
+                    Total Jurnal ({filteredList.length} Entri)
+                  </td>
+                  <td className="py-2.5 px-3 text-right font-mono text-emerald-700 whitespace-nowrap">
+                    {formatRupiah(filteredTotals.masuk)}
+                  </td>
+                  <td className="py-2.5 px-3 text-right font-mono text-rose-700 whitespace-nowrap">
+                    {formatRupiah(filteredTotals.potong)}
+                  </td>
+                  {isAdmin && <td className="py-2.5 px-3" />}
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

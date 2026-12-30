@@ -167,14 +167,6 @@ export const BcaMobileHome = React.memo(({
       icon: renderTabIcon('referensi')
     },
     {
-      id: 'arus_kas',
-      label: 'Arus Kas',
-      tabId: 'arus_kas',
-      tone: '',
-      adminOnly: true,
-      icon: renderTabIcon('arus_kas')
-    },
-    {
       id: 'tahun',
       label: 'Tahun TA',
       action: 'tahun_modal',
@@ -393,7 +385,7 @@ export const BcaMobileHome = React.memo(({
             <p className="text-[10.5px] text-slate-500">Pilih layanan keuangan desa 1 sentuhan</p>
           </div>
           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-[#0055a5] border border-blue-200/70">
-            12 Menu
+            {menuItems.length} Menu
           </span>
         </div>
 

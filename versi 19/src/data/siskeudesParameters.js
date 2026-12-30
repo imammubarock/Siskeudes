@@ -403,20 +403,101 @@ export const SISKEUDES_KEGIATAN_MAP = Object.fromEntries(
   SISKEUDES_KEGIATAN_PARAMS.map((k) => [k.code, k])
 );
 
-export function getSubBidangInfo(rawCode) {
+export function getSubBidangInfo(rawCode, customSubMap = null) {
+  const mapToUse = customSubMap || SISKEUDES_SUB_BIDANG_MAP;
   const subCode = extractSubBidangCode(rawCode);
-  return subCode ? (SISKEUDES_SUB_BIDANG_MAP[subCode] || null) : null;
+  return subCode ? (mapToUse[subCode] || null) : null;
 }
 
-export function getParamKegiatanInfo(rawCode) {
+export function getParamKegiatanInfo(rawCode, customMap = null) {
+  const mapToUse = customMap || SISKEUDES_KEGIATAN_MAP;
   const norm = normalizeSiskeudesCode(rawCode);
   if (!norm) return null;
-  if (SISKEUDES_KEGIATAN_MAP[norm]) return SISKEUDES_KEGIATAN_MAP[norm];
+  if (mapToUse[norm]) return mapToUse[norm];
   // Toleransi jika pengguna menulis 1.1.1 -> 01.01.01
   const parts = norm.split('.');
   if (parts.length >= 3) {
     const padded = `${parts[0].padStart(2, '0')}.${parts[1].padStart(2, '0')}.${parts[2].padStart(2, '0')}`;
-    return SISKEUDES_KEGIATAN_MAP[padded] || null;
+    return mapToUse[padded] || null;
   }
   return null;
+}
+
+/**
+ * Menggabungkan parameter bawaan PDF Siskeudes Banyuwangi dengan perubahan/tambahan
+ * dari sheet `parameter_siskeudes` di Google Sheets secara real-time.
+ */
+export function buildMergedSiskeudesParams(customRows = []) {
+  const subMap = new Map();
+  for (let i = 0; i < SISKEUDES_SUB_BIDANG.length; i++) {
+    const sb = SISKEUDES_SUB_BIDANG[i];
+    subMap.set(sb.code, { ...sb, isDefault: true, isCustom: false });
+  }
+
+  const kegMap = new Map();
+  for (let i = 0; i < SISKEUDES_KEGIATAN_PARAMS.length; i++) {
+    const k = SISKEUDES_KEGIATAN_PARAMS[i];
+    kegMap.set(k.code, { ...k, isDefault: true, isCustom: false });
+  }
+
+  const list = Array.isArray(customRows) ? customRows : [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    if (!row || !row.code) continue;
+    const jenis = String(row.jenis || '').trim().toLowerCase();
+    const code = normalizeSiskeudesCode(row.code);
+    const status = String(row.status || 'aktif').trim().toLowerCase();
+    if (!code) continue;
+
+    if (jenis === 'sub_bidang') {
+      if (status === 'hapus') {
+        subMap.delete(code);
+      } else {
+        const prev = subMap.get(code);
+        const bidangCode = normalizeSiskeudesCode(row.bidangCode) || extractBidangCode(code);
+        subMap.set(code, {
+          code,
+          bidangCode,
+          nama: String(row.nama || prev?.nama || '').trim(),
+          isDefault: Boolean(prev?.isDefault),
+          isCustom: true,
+          customId: row.id || `sub-${code}`
+        });
+      }
+    } else if (jenis === 'kegiatan') {
+      if (status === 'hapus') {
+        kegMap.delete(code);
+      } else {
+        const prev = kegMap.get(code);
+        const bidangCode = normalizeSiskeudesCode(row.bidangCode) || extractBidangCode(code);
+        const subBidangCode = normalizeSiskeudesCode(row.subBidangCode) || extractSubBidangCode(code);
+        kegMap.set(code, {
+          code,
+          bidangCode,
+          subBidangCode,
+          nama: String(row.nama || prev?.nama || '').trim(),
+          isDefault: Boolean(prev?.isDefault),
+          isCustom: true,
+          customId: row.id || `keg-${code}`
+        });
+      }
+    }
+  }
+
+  const subBidangs = Array.from(subMap.values()).sort((a, b) => a.code.localeCompare(b.code));
+  const kegiatanParams = Array.from(kegMap.values()).sort((a, b) => a.code.localeCompare(b.code));
+
+  const subBidangMap = {};
+  for (let i = 0; i < subBidangs.length; i++) subBidangMap[subBidangs[i].code] = subBidangs[i];
+
+  const kegiatanMap = {};
+  for (let i = 0; i < kegiatanParams.length; i++) kegiatanMap[kegiatanParams[i].code] = kegiatanParams[i];
+
+  return {
+    subBidangs,
+    kegiatanParams,
+    subBidangMap,
+    kegiatanMap,
+    customCount: list.filter((r) => String(r?.status || 'aktif').toLowerCase() !== 'hapus').length
+  };
 }
