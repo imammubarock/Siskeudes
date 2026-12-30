@@ -4,6 +4,7 @@ import { formatRupiah } from '../utils/helpers';
 
 const RpdReportView = lazy(() => import('../components/RpdReportView').then(m => ({ default: m.RpdReportView || m.default })));
 const RabSiskeudesView = lazy(() => import('../components/RabSiskeudesView').then(m => ({ default: m.RabSiskeudesView || m.default })));
+const RekapAnalitikReportView = lazy(() => import('../components/RekapAnalitikReportView').then(m => ({ default: m.RekapAnalitikReportView || m.default })));
 
 const ReportLoadingFallback = () => (
   <div className="arch-card p-8 text-center text-xs text-slate-500 font-semibold">
@@ -84,7 +85,7 @@ export const LaporanTab = React.memo(({
 }) => {
   const activeYearStr = String(selectedYear || profilDesa?.tahun_anggaran || new Date().getFullYear());
 
-  const [laporanMode, setLaporanMode] = useState('realisasi'); // 'realisasi' | 'rab_siskeudes' | 'rpd'
+  const [laporanMode, setLaporanMode] = useState('realisasi'); // 'realisasi' | 'rekap_analitik' | 'rab_siskeudes' | 'rpd'
   const [startDate, setStartDate] = useState(`${activeYearStr}-01-01`);
   const [endDate, setEndDate] = useState(`${activeYearStr}-12-31`);
   const [filterSumber, setFilterSumber] = useState('ALL');
@@ -353,6 +354,17 @@ export const LaporanTab = React.memo(({
         </button>
         <button
           type="button"
+          onClick={() => setLaporanMode('rekap_analitik')}
+          className={`pb-2.5 text-xs font-bold border-b-2 transition-colors ${
+            laporanMode === 'rekap_analitik'
+              ? 'border-[#3f6ad8] text-[#3f6ad8]'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          📈 Rekap per Sumber / Bidang / PKA
+        </button>
+        <button
+          type="button"
           onClick={() => setLaporanMode('rab_siskeudes')}
           className={`pb-2.5 text-xs font-bold border-b-2 transition-colors ${
             laporanMode === 'rab_siskeudes'
@@ -375,7 +387,21 @@ export const LaporanTab = React.memo(({
         </button>
       </div>
 
-      {laporanMode === 'rab_siskeudes' ? (
+      {laporanMode === 'rekap_analitik' ? (
+        <Suspense fallback={<ReportLoadingFallback />}>
+          <RekapAnalitikReportView
+            profilDesa={profilDesa}
+            sumberDanaList={sumberDanaList}
+            anggaranMasukList={anggaranMasukList}
+            penyesuaianList={penyesuaianList}
+            bidangList={bidangList}
+            kegiatanList={kegiatanList}
+            belanjaList={belanjaList}
+            pelaksanaList={pelaksanaList}
+            selectedYear={selectedYear}
+          />
+        </Suspense>
+      ) : laporanMode === 'rab_siskeudes' ? (
         <Suspense fallback={<ReportLoadingFallback />}>
           <RabSiskeudesView
             profilDesa={profilDesa}
