@@ -229,7 +229,7 @@ export const BidangModal = ({ show, onClose, onSubmit, newBidang, setNewBidang, 
         </div>
         <form onSubmit={onSubmit} className="p-5 space-y-3 text-xs font-bold">
           <div>
-            <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Kode Urusan Bidang</label>
+            <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Kode Bidang</label>
             <input
               type="text"
               required
@@ -532,13 +532,6 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
     ).slice(0, 12);
   }, [paramQuery]);
 
-  // Rekening belanja difilter berdasarkan bidang terpilih (fallback tampil semua jika kosong)
-  const filteredRekeningOptions = useMemo(() => {
-    if (!newKegiatan.bidangId) return kodeRekeningList;
-    const matching = kodeRekeningList.filter((r) => r.bidangId === newKegiatan.bidangId);
-    return matching.length > 0 ? matching : kodeRekeningList;
-  }, [kodeRekeningList, newKegiatan.bidangId]);
-
   const applySiskeudesParam = (param) => {
     if (!param) return;
     // Cari bidangId yang kodenya cocok (misal '01', '02', ...)
@@ -546,19 +539,10 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
       (b) => extractBidangCode(b.code) === param.bidangCode
     );
     const nextBidangId = matchedBidang ? matchedBidang.id : newKegiatan.bidangId;
-    // Cari rekening default yang cocok bidangnya jika rekening saat ini tidak sesuai bidang baru
-    let nextRekId = newKegiatan.kodeRekeningId;
-    if (matchedBidang) {
-      const rekInBidang = kodeRekeningList.filter((r) => r.bidangId === matchedBidang.id);
-      if (rekInBidang.length > 0 && !rekInBidang.some((r) => r.id === nextRekId)) {
-        nextRekId = rekInBidang[0].id;
-      }
-    }
     setSelectedSubBidang(param.subBidangCode);
     setNewKegiatan({
       ...newKegiatan,
       bidangId: nextBidangId,
-      kodeRekeningId: nextRekId,
       code: param.code,
       nama: param.nama
     });
@@ -639,11 +623,9 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
                   const bCode = extractBidangCode(bObj?.code);
                   const firstSub = SISKEUDES_SUB_BIDANG.find((sb) => sb.bidangCode === bCode);
                   setSelectedSubBidang(firstSub ? firstSub.code : '');
-                  const rekInBidang = kodeRekeningList.filter((r) => r.bidangId === nextId);
                   setNewKegiatan({
                     ...newKegiatan,
-                    bidangId: nextId,
-                    kodeRekeningId: rekInBidang.length > 0 ? rekInBidang[0].id : newKegiatan.kodeRekeningId
+                    bidangId: nextId
                   });
                 }}
                 className="w-full p-2 border rounded-xl bg-white text-xs font-bold"
@@ -705,13 +687,13 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
               />
             </div>
             <div className="col-span-2">
-              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Rekening Belanja Siskeudes</label>
+              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">PKA Pelaksana Teknis</label>
               <select
-                value={newKegiatan.kodeRekeningId}
-                onChange={(e) => setNewKegiatan({ ...newKegiatan, kodeRekeningId: e.target.value })}
+                value={newKegiatan.pelaksanaId}
+                onChange={(e) => setNewKegiatan({ ...newKegiatan, pelaksanaId: e.target.value })}
                 className="w-full p-2 border rounded-xl bg-white text-xs font-bold"
               >
-                {filteredRekeningOptions.map(r => <option key={r.id} value={r.id}>{r.code} - {r.nama}</option>)}
+                {pelaksanaList.map(p => <option key={p.id} value={p.id}>{p.nama} ({p.jabatan})</option>)}
               </select>
             </div>
           </div>
@@ -728,17 +710,7 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div>
-              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">PKA Pelaksana</label>
-              <select
-                value={newKegiatan.pelaksanaId}
-                onChange={(e) => setNewKegiatan({ ...newKegiatan, pelaksanaId: e.target.value })}
-                className="w-full p-2 border rounded-xl bg-white text-xs font-bold"
-              >
-                {pelaksanaList.map(p => <option key={p.id} value={p.id}>{p.nama} ({p.jabatan})</option>)}
-              </select>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Alokasi Sumber Dana</label>
               <select
@@ -750,7 +722,7 @@ export const KegiatanModal = ({ show, onClose, onSubmit, newKegiatan, setNewKegi
               </select>
             </div>
             <div>
-              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Rencana Pagu (Rp)</label>
+              <label className="block text-[10px] text-slate-400 uppercase tracking-wider mb-1">Rencana Pagu APBDes (Rp)</label>
               <input
                 type="number"
                 required

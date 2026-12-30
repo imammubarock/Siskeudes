@@ -128,7 +128,7 @@ export const ReferensiTab = React.memo(({
               <span className="arch-title-icon !w-9 !h-9"><Icons.Referensi /></span>
               <span>Master Data &amp; Referensi Siskeudes</span>
             </h2>
-            <p className="text-[11px] md:text-xs text-slate-500 mt-0.5">Konfigurasi dasar rekening APBDes, klasifikasi bidang, pelaksana, dan sumber pendanaan.</p>
+            <p className="text-[11px] md:text-xs text-slate-500 mt-0.5">Konfigurasi sumber pendanaan, klasifikasi bidang, parameter resmi Siskeudes, dan pelaksana (PKA).</p>
           </div>
         </div>
 
@@ -138,7 +138,6 @@ export const ReferensiTab = React.memo(({
             { id: 'sumber_dana', label: 'Sumber Pendanaan' },
             { id: 'bidang', label: 'Klasifikasi Bidang' },
             { id: 'parameter_siskeudes', label: 'Parameter Siskeudes (252)' },
-            { id: 'rekening', label: 'Rekening Belanja' },
             { id: 'pelaksana', label: 'Pelaksana (PKA)' }
           ].map(sub => (
             <button
@@ -617,112 +616,6 @@ export const ReferensiTab = React.memo(({
                 ))}
               </div>
             )}
-          </div>
-        )}
-
-        {/* SUBTAB: REKENING */}
-        {refSubTab === 'rekening' && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap justify-between items-center gap-2">
-              <h3 className="text-xs font-black text-slate-400 uppercase tracking-wider">Kode Rekening Klasifikasi Belanja</h3>
-              {isAdmin && (
-                <button
-                  onClick={() => {
-                    setNewRekening({ code: '', nama: '', bidangId: bidangList[0]?.id || '' });
-                    setIsEditingRekening(null);
-                    setShowKodeRekeningModal(true);
-                  }}
-                  className="theme-primary-btn font-bold text-[11px] px-3 py-2 rounded-xl flex items-center space-x-1"
-                >
-                  <Icons.Plus /> <span>Tambah Rekening</span>
-                </button>
-              )}
-            </div>
-
-            {/* TAMPILAN KARTU KHUSUS HP (REKENING) */}
-            <div className="md:hidden space-y-2">
-              {kodeRekeningList.map((r) => {
-                const bName = bidangList.find(b => b.id === r.bidangId)?.nama || '-';
-                return (
-                  <div key={`m-${r.id}`} className="bg-slate-50/70 border border-slate-200 rounded-xl p-3 flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <span className="font-mono text-[10.5px] font-bold text-slate-600">{r.code}</span>
-                      <p className="text-xs font-bold text-slate-800 mt-0.5 leading-snug">{r.nama || r.text}</p>
-                      <p className="text-[10.5px] text-slate-500 mt-0.5 truncate">{bName}</p>
-                    </div>
-                    {isAdmin && (
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          onClick={() => {
-                            setNewRekening({ code: r.code, nama: r.nama || r.text, bidangId: r.bidangId });
-                            setIsEditingRekening(r.id);
-                            setShowKodeRekeningModal(true);
-                          }}
-                          className="text-emerald-700 bg-white border border-slate-200 p-1.5 rounded-lg"
-                        >
-                          <Icons.Edit />
-                        </button>
-                        <button
-                          onClick={() => handleDeleteRekening(r.id)}
-                          className="text-rose-600 bg-white border border-slate-200 p-1.5 rounded-lg"
-                        >
-                          <Icons.Trash />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="hidden md:block overflow-x-auto border border-slate-150 rounded-2xl shadow-sm">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-100/70 border-b border-slate-200 text-slate-600 font-bold uppercase">
-                  <tr>
-                    <th className="p-3 w-12 text-center font-bold">No</th>
-                    <th className="p-3 w-28">Kode Rekening</th>
-                    <th className="p-3">Nama Urusan / Rekening Belanja</th>
-                    <th className="p-3">Urusan Bidang</th>
-                    {isAdmin && <th className="p-3 text-center w-24">Aksi</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-150 font-semibold text-slate-700">
-                  {kodeRekeningList.map((r, idx) => {
-                    const bName = bidangList.find(b => b.id === r.bidangId)?.nama || '-';
-                    return (
-                      <tr key={r.id} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="p-3 text-center font-bold text-slate-400 bg-slate-50/30">{idx + 1}</td>
-                        <td className="p-3 font-mono font-bold text-slate-500">{r.code}</td>
-                        <td className="p-3 font-bold text-slate-800">{r.nama || r.text}</td>
-                        <td className="p-3 text-slate-500 font-medium truncate max-w-xs">{bName}</td>
-                        {isAdmin && (
-                          <td className="p-3 text-center">
-                            <div className="flex justify-center gap-1.5">
-                              <button
-                                onClick={() => {
-                                  setNewRekening({ code: r.code, nama: r.nama || r.text, bidangId: r.bidangId });
-                                  setIsEditingRekening(r.id);
-                                  setShowKodeRekeningModal(true);
-                                }}
-                                className="text-emerald-700 hover:bg-emerald-50 p-1 rounded"
-                              >
-                                <Icons.Edit />
-                              </button>
-                              <button
-                                onClick={() => handleDeleteRekening(r.id)}
-                                className="text-rose-600 hover:bg-rose-50 p-1 rounded"
-                              >
-                                <Icons.Trash />
-                              </button>
-                            </div>
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
           </div>
         )}
 

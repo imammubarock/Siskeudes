@@ -158,7 +158,7 @@ export const KegiatanTab = React.memo(({
                     nama: '',
                     bidangId: bidangList[0]?.id || '',
                     sumberCode: sumberDanaList[0]?.code || '',
-                    kodeRekeningId: kodeRekeningList[0]?.id || '',
+                    kodeRekeningId: '',
                     pagu: '',
                     pelaksanaId: pelaksanaList[0]?.id || '',
                     bulanMulai: '',
@@ -503,7 +503,7 @@ export const KegiatanTab = React.memo(({
                 <thead className="bg-slate-100/80 border-b border-slate-200 text-slate-600 font-bold uppercase">
                   <tr>
                     <th className="p-3 w-12 text-center font-bold">No</th>
-                    <th className="p-3 w-28">Kode Sub</th>
+                    <th className="p-3 w-28">Kode Kegiatan</th>
                     <th className="p-3">Program / Rencana Kegiatan</th>
                     <th className="p-3 w-32">Sumber &amp; Pelaksana</th>
                     <th className="p-3 text-right w-32">Pagu Anggaran</th>
@@ -549,16 +549,13 @@ export const KegiatanTab = React.memo(({
                               </p>
                             )}
                             <p className="font-extrabold text-slate-800 leading-normal">{keg.nama}</p>
-                            <div className="flex flex-wrap gap-1.5 items-center">
-                              <p className="text-[10px] text-slate-400 font-bold">
-                                Rek Belanja: {kodeRekeningList.find(r => r.id === keg.kodeRekeningId)?.code || '5.x.x.xx'}
-                              </p>
-                              {keg.bulanMulai && keg.bulanSelesai && (
+                            {keg.bulanMulai && keg.bulanSelesai && (
+                              <div className="flex flex-wrap gap-1.5 items-center">
                                 <span className="inline-block text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-805 whitespace-nowrap">
                                   ⏰ {formatBulanName(keg.bulanMulai).substring(0, 3)} - {formatBulanName(keg.bulanSelesai).substring(0, 3)}
                                 </span>
-                              )}
-                            </div>
+                              </div>
+                            )}
                           </td>
                           <td className="p-3 space-y-1">
                             <span className={`inline-block text-[9px] font-black uppercase px-1.5 py-0.5 rounded text-white shadow-sm ${getWarnaBg(subWarna)}`}>

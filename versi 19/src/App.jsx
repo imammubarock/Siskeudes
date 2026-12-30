@@ -1620,15 +1620,13 @@ function App() {
     if (!param) return;
     const matchedBidang = bidangList.find((b) => extractBidangCode(b.code) === param.bidangCode);
     const targetBidangId = matchedBidang?.id || bidangList[0]?.id || '';
-    const rekInBidang = kodeRekeningList.filter((r) => r.bidangId === targetBidangId);
-    const targetRekId = rekInBidang[0]?.id || kodeRekeningList[0]?.id || '';
 
     setNewKegiatan({
       code: param.code,
       nama: param.nama,
       bidangId: targetBidangId,
       sumberCode: sumberDanaList[0]?.code || '',
-      kodeRekeningId: targetRekId,
+      kodeRekeningId: '',
       pagu: '',
       pelaksanaId: pelaksanaList[0]?.id || '',
       bulanMulai: '',
@@ -2452,7 +2450,7 @@ function App() {
     },
     referensi: {
       title: 'Master Referensi',
-      subtitle: 'Kelola daftar Sumber Dana, Bidang, Kode Rekening Belanja, dan Pelaksana Kegiatan (PKA).'
+      subtitle: 'Kelola Sumber Dana, Klasifikasi Bidang, Parameter Resmi Siskeudes, dan Pelaksana Kegiatan (PKA).'
     },
     pagu_sumber: {
       title: 'Penerimaan Kas Masuk',
