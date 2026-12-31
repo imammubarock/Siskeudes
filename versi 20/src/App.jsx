@@ -992,6 +992,11 @@ function App() {
         if (Array.isArray(payload.kegiatan) && payload.kegiatan.length > 0) {
           setKegiatanList(payload.kegiatan);
         }
+        if (payload.includeTransactions) {
+          setAnggaranMasuk(payload.anggaranMasuk || []);
+          setBelanjaList(payload.belanja || []);
+          setPenyesuaianList(payload.penyesuaian || []);
+        }
         setIsImportingExcel(false);
         setShowExcelSyncModal(false);
         triggerNotification(`Simulasi: Import Excel TA ${targetYr} berhasil diterapkan!`);
@@ -3987,6 +3992,9 @@ function App() {
             kodeRekeningList={kodeRekeningList}
             pelaksanaList={pelaksanaList}
             kegiatanList={kegiatanList}
+            anggaranMasukList={anggaranMasuk}
+            belanjaList={belanjaList}
+            penyesuaianList={penyesuaianList}
             realisasiKegiatanMap={realisasiKegiatanMap}
             onConfirmImport={handleConfirmExcelImport}
             isImporting={isImportingExcel}

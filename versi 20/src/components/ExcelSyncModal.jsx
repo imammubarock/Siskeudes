@@ -1,5 +1,5 @@
 import React, { useState, useRef, useMemo } from 'react';
-import * as XLSX from 'xlsx';
+import XLSX from 'xlsx-js-style';
 import { formatRupiah } from '../utils/helpers';
 
 const BULAN_VALID = [
@@ -14,6 +14,33 @@ const BULAN_ALIAS = {
 };
 
 const WARNA_PALETTE = ['emerald', 'blue', 'amber', 'purple', 'rose', 'indigo', 'teal'];
+
+const THIN_BORDER = {
+  top: { style: 'thin', color: { rgb: 'CBD5E1' } },
+  bottom: { style: 'thin', color: { rgb: 'CBD5E1' } },
+  left: { style: 'thin', color: { rgb: 'CBD5E1' } },
+  right: { style: 'thin', color: { rgb: 'CBD5E1' } }
+};
+
+function makeHeaderStyle(bgRgb, align = 'left') {
+  return {
+    font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
+    fill: { patternType: 'solid', fgColor: { rgb: bgRgb } },
+    alignment: { horizontal: align, vertical: 'center', wrapText: true },
+    border: THIN_BORDER
+  };
+}
+
+function makeBodyStyle({ bgRgb = 'FFFFFF', fgRgb = '0F172A', bold = false, align = 'left', numFmt = null, wrapText = false } = {}) {
+  const s = {
+    font: { name: 'Calibri', sz: 10, bold, color: { rgb: fgRgb } },
+    fill: { patternType: 'solid', fgColor: { rgb: bgRgb } },
+    alignment: { horizontal: align, vertical: 'center', wrapText },
+    border: THIN_BORDER
+  };
+  if (numFmt) s.numFmt = numFmt;
+  return s;
+}
 
 function parseIndoNumber(val) {
   if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
@@ -32,7 +59,6 @@ function parseIndoNumber(val) {
 
 function recoverCodeText(raw) {
   if (raw === null || raw === undefined) return '';
-  // Tangani Excel serial date jika user sempat mengetik manual dan Excel mengubah 01.01.01 menjadi tanggal
   if (typeof raw === 'number' && raw > 30000 && raw < 80000) {
     const dt = XLSX.SSF.parse_date_code(raw);
     if (dt && dt.y >= 1990 && dt.y <= 2099) {
@@ -49,6 +75,25 @@ function recoverCodeText(raw) {
     }
   }
   return s;
+}
+
+function normalizeDateYmd(raw, fallbackYear) {
+  if (raw === null || raw === undefined || raw === '') return `${fallbackYear}-01-01`;
+  if (typeof raw === 'number' && raw > 30000 && raw < 80000) {
+    const dt = XLSX.SSF.parse_date_code(raw);
+    if (dt && dt.y >= 1990 && dt.y <= 2099) {
+      return `${dt.y}-${String(dt.m).padStart(2, '0')}-${String(dt.d).padStart(2, '0')}`;
+    }
+  }
+  const s = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  const dt = new Date(s);
+  if (!isNaN(dt.getTime())) {
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+  return `${fallbackYear}-01-01`;
 }
 
 function normalizeBulan(raw) {
@@ -88,6 +133,9 @@ export const ExcelSyncModal = ({
   kodeRekeningList = [],
   pelaksanaList = [],
   kegiatanList = [],
+  anggaranMasukList = [],
+  belanjaList = [],
+  penyesuaianList = [],
   realisasiKegiatanMap = {},
   onConfirmImport,
   isImporting = false
@@ -96,6 +144,7 @@ export const ExcelSyncModal = ({
   const [parseError, setParseError] = useState('');
   const [preview, setPreview] = useState(null);
   const [fileName, setFileName] = useState('');
+  const [includeTransactionsImport, setIncludeTransactionsImport] = useState(false);
 
   const activeYearStr = String(selectedYear || profilDesa?.tahun_anggaran || new Date().getFullYear());
 
@@ -105,171 +154,355 @@ export const ExcelSyncModal = ({
     return m;
   }, [pelaksanaList]);
 
+  const kegiatanById = useMemo(() => {
+    const m = new Map();
+    kegiatanList.forEach((k) => m.set(String(k.id), k));
+    return m;
+  }, [kegiatanList]);
+
   if (!show) return null;
 
   // =========================================================================
-  // 1. EXPORT EXCEL 2-SHEET SIMPEL (Sumber Dana + Kegiatan)
+  // 1. EXPORT EXCEL LENGKAP & BERWARNA (6 SHEET UTUH 1 TAHUN ANGGARAN)
   // =========================================================================
   const handleExportExcel = () => {
     const wb = XLSX.utils.book_new();
+    const namaDesa = profilDesa?.nama_desa || 'Tegalsari';
+    const kec = profilDesa?.kecamatan || '-';
+    const kab = profilDesa?.kabupaten || '-';
+    const todayStr = new Date().toISOString().slice(0, 10);
 
-    // --- SHEET 1: Sumber Dana (4 kolom edit + 3 kolom rumus cek per sumber + kotak klu berimbang) ---
-    const sumberHeaders = [
-      'Kode Sumber',
-      'Nama Sumber Dana',
-      'Kode Rekening',
-      'Target Pagu',
-      'Total Kegiatan (Otomatis)',
-      'Selisih Per Sumber',
-      'Status Sumber',
-      '',
-      `CEK KESEIMBANGAN TA ${activeYearStr}`,
-      ''
-    ];
-    const sumberAoa = [sumberHeaders];
-    const maxRowsS1 = Math.max(sumberDanaList.length, 10);
-
-    for (let i = 0; i < maxRowsS1; i++) {
-      const excelRow = i + 2;
-      const s = sumberDanaList[i];
-      const row = s
-        ? [
-            String(s.code || '').trim(),
-            String(s.nama || '').trim(),
-            recoverCodeText(s.kodeRekening || '04.02.01'),
-            Number(s.paguTarget || 0),
-            { f: `SUMIF('Kegiatan'!$C$2:$C$1000,A${excelRow},'Kegiatan'!$D$2:$D$1000)`, z: '#,##0.00' },
-            { f: `D${excelRow}-E${excelRow}`, z: '#,##0.00' },
-            { f: `IF(ROUND(F${excelRow},2)=0,"✓ Berimbang",IF(F${excelRow}>0,"Sisa Belum Dialokasi","⚠ Melebihi Target"))` },
-            '',
-            '',
-            ''
-          ]
-        : ['', '', '', '', '', '', '', '', '', ''];
-
-      if (i === 0) {
-        row[8] = 'Total Target Sumber Dana';
-        row[9] = { f: 'SUM(D2:D100)', z: '#,##0.00' };
-      } else if (i === 1) {
-        row[8] = 'Total Pagu Kegiatan';
-        row[9] = { f: "SUM('Kegiatan'!D2:D1000)", z: '#,##0.00' };
-      } else if (i === 2) {
-        row[8] = 'Selisih Total';
-        row[9] = { f: 'J2-J3', z: '#,##0.00' };
-      } else if (i === 3) {
-        row[8] = 'Sumber Belum Berimbang';
-        row[9] = { f: 'COUNTIFS(A2:A100,"<>",G2:G100,"<>✓ Berimbang")', z: '#,##0' };
-      } else if (i === 4) {
-        row[8] = 'Status APBDes';
-        row[9] = { f: 'IF(AND(ROUND(J4,2)=0,J5=0),"✓ BERIMBANG","⚠ BELUM BERIMBANG")' };
-      } else if (i === 5) {
-        row[8] = 'Jumlah Kegiatan';
-        row[9] = { f: "COUNTA('Kegiatan'!B2:B1000)", z: '#,##0' };
-      } else if (i === 7) {
-        row[8] = 'KLU APBDES BERIMBANG:';
-        row[9] = '';
-      } else if (i === 8) {
-        row[8] = 'APBDes dikatakan Berimbang apabila Target APBDes per Sumber Dana SAMA PERSIS dengan jumlah anggaran semua kegiatan dari sumber dana tersebut. Contoh: jika DD memiliki Target Pagu Rp 700.000.000, maka total semua kegiatan dari DD juga harus Rp 700.000.000 (Selisih Per Sumber = 0).';
-        row[9] = '';
+    // -----------------------------------------------------------------------
+    // SHEET 1: Ringkasan (Dashboard Warna-Warni + Rumus Otomatis + Klu)
+    // -----------------------------------------------------------------------
+    const wsRing = {};
+    const setCell = (ws, r, c, value, style, extra = {}) => {
+      const addr = XLSX.utils.encode_cell({ r, c });
+      const cell = { ...extra, s: style };
+      if (value && typeof value === 'object' && value.f) {
+        cell.f = value.f;
+        cell.t = value.t || 'n';
+        if (value.z) cell.z = value.z;
+      } else {
+        cell.v = value;
+        cell.t = typeof value === 'number' ? 'n' : 's';
+        if (extra.z) cell.z = extra.z;
       }
-      sumberAoa.push(row);
+      ws[addr] = cell;
+    };
+
+    // Banner Judul Utama (Navy & Emas)
+    for (let c = 0; c <= 4; c++) {
+      setCell(wsRing, 0, c, c === 0 ? `📊 RINGKASAN APBDes & KAS DESA — TAHUN ANGGARAN ${activeYearStr}` : '', {
+        font: { name: 'Calibri', sz: 14, bold: true, color: { rgb: 'FFFFFF' } },
+        fill: { patternType: 'solid', fgColor: { rgb: '0F172A' } },
+        alignment: { horizontal: 'left', vertical: 'center', indent: 1 },
+        border: THIN_BORDER
+      });
+      setCell(wsRing, 1, c, c === 0 ? `Desa ${namaDesa}, Kec. ${kec}, Kab. ${kab}  •  Diekspor: ${todayStr}  •  Siskeudes Digital v5.0` : '', {
+        font: { name: 'Calibri', sz: 10, italic: true, color: { rgb: 'FDE68A' } },
+        fill: { patternType: 'solid', fgColor: { rgb: '1E293B' } },
+        alignment: { horizontal: 'left', vertical: 'center', indent: 1 },
+        border: THIN_BORDER
+      });
     }
 
-    const wsSumber = XLSX.utils.aoa_to_sheet(sumberAoa);
-    // Kunci kolom Kode Sumber (A) & Kode Rekening (C) sebagai Teks '@', Target Pagu (D) sebagai angka
-    for (let r = 1; r <= sumberDanaList.length; r++) {
-      const cA = wsSumber[XLSX.utils.encode_cell({ r, c: 0 })];
-      if (cA) { cA.t = 's'; cA.z = '@'; }
-      const cC = wsSumber[XLSX.utils.encode_cell({ r, c: 2 })];
-      if (cC) { cC.t = 's'; cC.z = '@'; }
-      const cD = wsSumber[XLSX.utils.encode_cell({ r, c: 3 })];
-      if (cD) { cD.t = 'n'; cD.z = '#,##0.00'; }
+    // Header Tabel KPI Ringkasan
+    setCell(wsRing, 3, 0, 'Indikator Keuangan APBDes', makeHeaderStyle('047857', 'left'));
+    setCell(wsRing, 3, 1, 'Nilai Otomatis (Rumus)', makeHeaderStyle('047857', 'right'));
+    setCell(wsRing, 3, 2, 'Keterangan', makeHeaderStyle('047857', 'left'));
+    setCell(wsRing, 3, 3, 'Daftar Sheet & Warna Tema', makeHeaderStyle('1D4ED8', 'left'));
+    setCell(wsRing, 3, 4, 'Fungsi & Status Import', makeHeaderStyle('1D4ED8', 'left'));
+
+    const ringKpis = [
+      ['Target APBDes (Sumber Dana)', { f: "SUM('Sumber Dana'!D2:D100)", z: '#,##0.00' }, 'Total target seluruh sumber dana', 'ECFDF5', '065F46'],
+      ['Total Pagu Kegiatan', { f: "SUM('Kegiatan'!D2:D1000)", z: '#,##0.00' }, 'Total alokasi seluruh kegiatan', 'FFFBEB', '92400E'],
+      ['Selisih Keseimbangan Total', { f: 'B5-B6', z: '#,##0.00' }, 'Harus Rp 0,00', 'F8FAFC', '0F172A'],
+      ['Sumber Dana Belum Berimbang', { f: `COUNTIFS('Sumber Dana'!A2:A100,"<>",'Sumber Dana'!G2:G100,"<>✓ Berimbang")`, z: '#,##0' }, 'Jumlah sumber yang selisih ≠ 0', 'FEF3C7', '92400E'],
+      ['Status APBDes', { f: 'IF(AND(ROUND(B7,2)=0,B8=0),"✓ BERIMBANG","⚠ BELUM BERIMBANG")', t: 's' }, 'Wajib seimbang per sumber dana', 'D1FAE5', '065F46'],
+      ['Total Dana Masuk RKD', { f: "SUM('Kas Masuk'!C2:C2000)+SUMIFS('Penyesuaian'!F2:F1000,'Penyesuaian'!B2:B1000,\"masuk\")", z: '#,##0.00' }, 'Kas Masuk + Penyesuaian Masuk', 'F0FDFA', '0F766E'],
+      ['Total Realisasi Belanja (SPP)', { f: "SUM('SPP & Belanja'!F2:F3000)+SUMIFS('Penyesuaian'!F2:F1000,'Penyesuaian'!B2:B1000,\"potong\")", z: '#,##0.00' }, 'Belanja SPP + Penyesuaian Potong', 'FFF1F2', '9F1239'],
+      ['Saldo Kas Riil RKD', { f: 'B10-B11', z: '#,##0.00' }, 'Dana Masuk RKD − Realisasi SPP', 'EFF6FF', '1D4ED8'],
+      ['Persentase Penyerapan (%)', { f: 'IF(B6>0,B11/B6,0)', z: '0.00%' }, 'Realisasi dibanding Pagu Kegiatan', 'EEF2FF', '4338CA'],
+      ['Jumlah Sumber / Kegiatan / SPP', { f: `COUNTA('Sumber Dana'!A2:A100)&" Sumber / "&COUNTA('Kegiatan'!B2:B1000)&" Keg / "&COUNTA('SPP & Belanja'!A2:A3000)&" SPP"`, t: 's' }, 'Total baris aktif TA ' + activeYearStr, 'F8FAFC', '334155']
+    ];
+
+    const sheetLegends = [
+      ['🟢 Sumber Dana (Hijau Zamrud)', 'Edit Target Pagu & Cek Berimbang per sumber (Bisa Import)', 'ECFDF5', '065F46'],
+      ['🟠 Kegiatan (Amber / Oranye)', 'Edit Daftar Kegiatan, Pagu, PKA & Jadwal (Bisa Import)', 'FFFBEB', '92400E'],
+      ['🩵 Kas Masuk (Teal / Cyan)', 'Riwayat Dana Masuk RKD TA ' + activeYearStr + ' (Opsional Import)', 'F0FDFA', '0F766E'],
+      ['🌹 SPP & Belanja (Rose)', 'Riwayat Pencairan SPP TA ' + activeYearStr + ' (Opsional Import)', 'FFF1F2', '9F1239'],
+      ['🟣 Penyesuaian (Ungu Indigo)', 'Riwayat Koreksi Masuk/Potong TA ' + activeYearStr + ' (Opsional Import)', 'EEF2FF', '4338CA']
+    ];
+
+    ringKpis.forEach((k, idx) => {
+      const r = idx + 4;
+      setCell(wsRing, r, 0, k[0], makeBodyStyle({ bgRgb: k[3], fgRgb: '0F172A', bold: true }));
+      setCell(wsRing, r, 1, k[1], makeBodyStyle({
+        bgRgb: 'FFFFFF',
+        fgRgb: k[4],
+        bold: true,
+        align: k[1].t === 's' ? 'center' : 'right',
+        numFmt: k[1].z || null
+      }));
+      setCell(wsRing, r, 2, k[2], makeBodyStyle({ bgRgb: 'FFFFFF', fgRgb: '475569' }));
+
+      if (idx < sheetLegends.length) {
+        const lg = sheetLegends[idx];
+        setCell(wsRing, r, 3, lg[0], makeBodyStyle({ bgRgb: lg[2], fgRgb: lg[3], bold: true }));
+        setCell(wsRing, r, 4, lg[1], makeBodyStyle({ bgRgb: 'FFFFFF', fgRgb: '334155' }));
+      }
+    });
+
+    // Kotak Klu APBDes Berimbang (di bawah daftar sheet, kolom D-E)
+    setCell(wsRing, 10, 3, '📌 KLU APBDES BERIMBANG (PER SUMBER DANA)', makeHeaderStyle('D97706', 'left'));
+    setCell(wsRing, 10, 4, '', makeHeaderStyle('D97706', 'left'));
+    const kluText =
+      'APBDes bisa dikatakan Berimbang apabila Target APBDes per Sumber Dana SAMA PERSIS dengan jumlah anggaran semua kegiatan sesuai sumber dana tersebut.\n\n' +
+      'Contoh: jika DD mempunyai Target Pagu Rp 700.000.000, maka jumlah anggaran seluruh kegiatan dari DD juga harus tepat Rp 700.000.000 (Selisih Per Sumber = 0).';
+    for (let r = 11; r <= 14; r++) {
+      for (let c = 3; c <= 4; c++) {
+        setCell(wsRing, r, c, (r === 11 && c === 3) ? kluText : '', makeBodyStyle({
+          bgRgb: 'FFFBEB',
+          fgRgb: '78350F',
+          bold: false,
+          align: 'left',
+          wrapText: true
+        }));
+      }
     }
-    wsSumber['!cols'] = [
-      { wch: 15 },
-      { wch: 38 },
-      { wch: 15 },
-      { wch: 19 },
-      { wch: 21 },
-      { wch: 18 },
-      { wch: 20 },
-      { wch: 3 },
-      { wch: 26 },
-      { wch: 22 }
+
+    wsRing['!ref'] = 'A1:E15';
+    wsRing['!merges'] = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },
+      { s: { r: 1, c: 0 }, e: { r: 1, c: 4 } },
+      { s: { r: 10, c: 3 }, e: { r: 10, c: 4 } },
+      { s: { r: 11, c: 3 }, e: { r: 14, c: 4 } }
     ];
-    wsSumber['!merges'] = [
-      { s: { r: 0, c: 8 }, e: { r: 0, c: 9 } },
-      { s: { r: 8, c: 8 }, e: { r: 8, c: 9 } },
-      { s: { r: 9, c: 8 }, e: { r: 12, c: 9 } }
+    wsRing['!cols'] = [{ wch: 30 }, { wch: 24 }, { wch: 34 }, { wch: 30 }, { wch: 46 }];
+    wsRing['!rows'] = [{ hpt: 28 }, { hpt: 20 }, { hpt: 10 }, { hpt: 24 }];
+    XLSX.utils.book_append_sheet(wb, wsRing, 'Ringkasan');
+
+    // -----------------------------------------------------------------------
+    // SHEET 2: Sumber Dana (Tema Hijau Zamrud #047857)
+    // -----------------------------------------------------------------------
+    const wsSumber = {};
+    const sumberCols = [
+      { h: 'Kode Sumber', w: 15, bg: '047857', align: 'center' },
+      { h: 'Nama Sumber Dana', w: 38, bg: '047857', align: 'left' },
+      { h: 'Kode Rekening', w: 15, bg: '047857', align: 'center' },
+      { h: 'Target Pagu', w: 19, bg: '047857', align: 'right' },
+      { h: 'Total Kegiatan (Otomatis)', w: 20, bg: '334155', align: 'right' },
+      { h: 'Selisih Pagu', w: 17, bg: '334155', align: 'right' },
+      { h: 'Status Berimbang', w: 19, bg: '334155', align: 'center' },
+      { h: 'Kas Masuk RKD', w: 19, bg: '0F766E', align: 'right' },
+      { h: 'Realisasi SPP', w: 19, bg: '9F1239', align: 'right' },
+      { h: 'Sisa Kas RKD', w: 19, bg: '1D4ED8', align: 'right' }
     ];
-    wsSumber['!autofilter'] = { ref: `A1:G${Math.max(2, sumberDanaList.length + 1)}` };
+    sumberCols.forEach((col, c) => setCell(wsSumber, 0, c, col.h, makeHeaderStyle(col.bg, col.align)));
+
+    sumberDanaList.forEach((s, i) => {
+      const r = i + 1;
+      const exRow = r + 1;
+      const bgEdit = i % 2 === 1 ? 'ECFDF5' : 'FFFFFF';
+      const bgAuto = i % 2 === 1 ? 'F1F5F9' : 'F8FAFC';
+
+      setCell(wsSumber, r, 0, String(s.code || '').trim(), makeBodyStyle({ bgRgb: bgEdit, bold: true, align: 'center', numFmt: '@' }), { z: '@' });
+      setCell(wsSumber, r, 1, String(s.nama || '').trim(), makeBodyStyle({ bgRgb: bgEdit, align: 'left' }));
+      setCell(wsSumber, r, 2, recoverCodeText(s.kodeRekening || '04.02.01'), makeBodyStyle({ bgRgb: bgEdit, align: 'center', numFmt: '@' }), { z: '@' });
+      setCell(wsSumber, r, 3, Number(s.paguTarget || 0), makeBodyStyle({ bgRgb: bgEdit, bold: true, align: 'right', numFmt: '#,##0.00' }), { z: '#,##0.00' });
+
+      setCell(wsSumber, r, 4, { f: `SUMIF('Kegiatan'!$C$2:$C$1000,A${exRow},'Kegiatan'!$D$2:$D$1000)`, z: '#,##0.00' }, makeBodyStyle({ bgRgb: bgAuto, align: 'right', numFmt: '#,##0.00' }));
+      setCell(wsSumber, r, 5, { f: `D${exRow}-E${exRow}`, z: '#,##0.00' }, makeBodyStyle({ bgRgb: bgAuto, bold: true, align: 'right', numFmt: '#,##0.00' }));
+      setCell(wsSumber, r, 6, { f: `IF(ROUND(F${exRow},2)=0,"✓ Berimbang",IF(F${exRow}>0,"Sisa Belum Dialokasi","⚠ Melebihi Target"))`, t: 's' }, makeBodyStyle({ bgRgb: bgAuto, fgRgb: '047857', bold: true, align: 'center' }));
+      setCell(wsSumber, r, 7, { f: `SUMIF('Kas Masuk'!$B$2:$B$2000,A${exRow},'Kas Masuk'!$C$2:$C$2000)+SUMIFS('Penyesuaian'!$F$2:$F$1000,'Penyesuaian'!$C$2:$C$1000,A${exRow},'Penyesuaian'!$B$2:$B$1000,"masuk")`, z: '#,##0.00' }, makeBodyStyle({ bgRgb: 'F0FDFA', fgRgb: '0F766E', align: 'right', numFmt: '#,##0.00' }));
+      setCell(wsSumber, r, 8, { f: `SUMIF('SPP & Belanja'!$E$2:$E$3000,A${exRow},'SPP & Belanja'!$F$2:$F$3000)+SUMIFS('Penyesuaian'!$F$2:$F$1000,'Penyesuaian'!$C$2:$C$1000,A${exRow},'Penyesuaian'!$B$2:$B$1000,"potong")`, z: '#,##0.00' }, makeBodyStyle({ bgRgb: 'FFF1F2', fgRgb: '9F1239', align: 'right', numFmt: '#,##0.00' }));
+      setCell(wsSumber, r, 9, { f: `H${exRow}-I${exRow}`, z: '#,##0.00' }, makeBodyStyle({ bgRgb: 'EFF6FF', fgRgb: '1D4ED8', bold: true, align: 'right', numFmt: '#,##0.00' }));
+    });
+
+    wsSumber['!ref'] = `A1:J${Math.max(2, sumberDanaList.length + 1)}`;
+    wsSumber['!cols'] = sumberCols.map((c) => ({ wch: c.w }));
+    wsSumber['!rows'] = [{ hpt: 26 }];
+    wsSumber['!autofilter'] = { ref: `A1:J${Math.max(2, sumberDanaList.length + 1)}` };
     XLSX.utils.book_append_sheet(wb, wsSumber, 'Sumber Dana');
 
-    // --- SHEET 2: Kegiatan ---
+    // -----------------------------------------------------------------------
+    // SHEET 3: Kegiatan (Tema Amber/Oranye #B45309 + 2 Kolom Realisasi Otomatis)
+    // -----------------------------------------------------------------------
     const sortedKegs = [...kegiatanList].sort((a, b) =>
       String(recoverCodeText(a.code) || '99').localeCompare(String(recoverCodeText(b.code) || '99'))
     );
-    const kegHeaders = [
-      'Kode Kegiatan',
-      'Nama Kegiatan',
-      'Sumber Dana',
-      'Pagu Anggaran',
-      'Pelaksana (PKA)',
-      'Bulan Mulai',
-      'Bulan Selesai',
-      '_id_sistem'
+    const wsKeg = {};
+    const kegCols = [
+      { h: 'Kode Kegiatan', w: 14, bg: 'B45309', align: 'center' },
+      { h: 'Nama Kegiatan', w: 54, bg: 'B45309', align: 'left' },
+      { h: 'Sumber Dana', w: 15, bg: 'B45309', align: 'center' },
+      { h: 'Pagu Anggaran', w: 19, bg: 'B45309', align: 'right' },
+      { h: 'Pelaksana (PKA)', w: 22, bg: 'B45309', align: 'left' },
+      { h: 'Bulan Mulai', w: 13, bg: 'B45309', align: 'center' },
+      { h: 'Bulan Selesai', w: 13, bg: 'B45309', align: 'center' },
+      { h: 'Realisasi SPP (Otomatis)', w: 20, bg: '9F1239', align: 'right' },
+      { h: 'Sisa Pagu (Otomatis)', w: 19, bg: '334155', align: 'right' },
+      { h: '_id_sistem', w: 22, bg: '475569', align: 'left', hidden: true }
     ];
-    const kegAoa = [kegHeaders];
-    sortedKegs.forEach((k) => {
+    kegCols.forEach((col, c) => setCell(wsKeg, 0, c, col.h, makeHeaderStyle(col.bg, col.align)));
+
+    sortedKegs.forEach((k, i) => {
+      const r = i + 1;
+      const exRow = r + 1;
+      const bgEdit = i % 2 === 1 ? 'FFFBEB' : 'FFFFFF';
       const pka = pelaksanaById.get(String(k.pelaksanaId || ''));
-      kegAoa.push([
-        recoverCodeText(k.code),
-        String(k.nama || '').trim(),
-        String(k.sumberCode || '').trim(),
-        Number(k.pagu || 0),
-        pka ? String(pka.nama || '').trim() : '',
-        normalizeBulan(k.bulanMulai),
-        normalizeBulan(k.bulanSelesai),
-        String(k.id || '').trim()
-      ]);
+
+      setCell(wsKeg, r, 0, recoverCodeText(k.code), makeBodyStyle({ bgRgb: bgEdit, bold: true, align: 'center', numFmt: '@' }), { z: '@' });
+      setCell(wsKeg, r, 1, String(k.nama || '').trim(), makeBodyStyle({ bgRgb: bgEdit, align: 'left' }));
+      setCell(wsKeg, r, 2, String(k.sumberCode || '').trim(), makeBodyStyle({ bgRgb: bgEdit, fgRgb: '047857', bold: true, align: 'center', numFmt: '@' }), { z: '@' });
+      setCell(wsKeg, r, 3, Number(k.pagu || 0), makeBodyStyle({ bgRgb: bgEdit, bold: true, align: 'right', numFmt: '#,##0.00' }), { z: '#,##0.00' });
+      setCell(wsKeg, r, 4, pka ? String(pka.nama || '').trim() : '', makeBodyStyle({ bgRgb: bgEdit, align: 'left' }));
+      setCell(wsKeg, r, 5, normalizeBulan(k.bulanMulai), makeBodyStyle({ bgRgb: bgEdit, align: 'center' }));
+      setCell(wsKeg, r, 6, normalizeBulan(k.bulanSelesai), makeBodyStyle({ bgRgb: bgEdit, align: 'center' }));
+      setCell(wsKeg, r, 7, { f: `SUMIF('SPP & Belanja'!$J$2:$J$3000,J${exRow},'SPP & Belanja'!$F$2:$F$3000)+SUMIFS('Penyesuaian'!$F$2:$F$1000,'Penyesuaian'!$J$2:$J$1000,J${exRow},'Penyesuaian'!$B$2:$B$1000,"potong")`, z: '#,##0.00' }, makeBodyStyle({ bgRgb: 'FFF1F2', fgRgb: '9F1239', align: 'right', numFmt: '#,##0.00' }));
+      setCell(wsKeg, r, 8, { f: `D${exRow}-H${exRow}`, z: '#,##0.00' }, makeBodyStyle({ bgRgb: 'F8FAFC', fgRgb: '0F172A', bold: true, align: 'right', numFmt: '#,##0.00' }));
+      setCell(wsKeg, r, 9, String(k.id || '').trim(), makeBodyStyle({ bgRgb: 'F8FAFC', fgRgb: '64748B', numFmt: '@' }), { z: '@' });
     });
 
-    const wsKeg = XLSX.utils.aoa_to_sheet(kegAoa);
-    for (let r = 1; r <= sortedKegs.length; r++) {
-      const cA = wsKeg[XLSX.utils.encode_cell({ r, c: 0 })];
-      if (cA) { cA.t = 's'; cA.z = '@'; }
-      const cC = wsKeg[XLSX.utils.encode_cell({ r, c: 2 })];
-      if (cC) { cC.t = 's'; cC.z = '@'; }
-      const cD = wsKeg[XLSX.utils.encode_cell({ r, c: 3 })];
-      if (cD) { cD.t = 'n'; cD.z = '#,##0.00'; }
-      const cH = wsKeg[XLSX.utils.encode_cell({ r, c: 7 })];
-      if (cH) { cH.t = 's'; cH.z = '@'; }
-    }
-    wsKeg['!cols'] = [
-      { wch: 15 },
-      { wch: 56 },
-      { wch: 16 },
-      { wch: 20 },
-      { wch: 24 },
-      { wch: 14 },
-      { wch: 14 },
-      { wch: 22, hidden: true }
-    ];
-    wsKeg['!autofilter'] = { ref: `A1:G${Math.max(2, sortedKegs.length + 1)}` };
+    wsKeg['!ref'] = `A1:J${Math.max(2, sortedKegs.length + 1)}`;
+    wsKeg['!cols'] = kegCols.map((c) => (c.hidden ? { wch: c.w, hidden: true } : { wch: c.w }));
+    wsKeg['!rows'] = [{ hpt: 26 }];
+    wsKeg['!autofilter'] = { ref: `A1:I${Math.max(2, sortedKegs.length + 1)}` };
     XLSX.utils.book_append_sheet(wb, wsKeg, 'Kegiatan');
 
-    const safeDesa = String(profilDesa?.nama_desa || 'Desa').replace(/[^a-zA-Z0-9_-]/g, '_');
-    XLSX.writeFile(wb, `APBDes_${safeDesa}_TA${activeYearStr}.xlsx`);
+    // -----------------------------------------------------------------------
+    // SHEET 4: Kas Masuk (Tema Teal #0F766E)
+    // -----------------------------------------------------------------------
+    const sortedMasuk = [...anggaranMasukList].sort((a, b) =>
+      normalizeDateYmd(a.tanggal, activeYearStr).localeCompare(normalizeDateYmd(b.tanggal, activeYearStr))
+    );
+    const wsMasuk = {};
+    const masukCols = [
+      { h: 'Tanggal', w: 14, bg: '0F766E', align: 'center' },
+      { h: 'Sumber Dana', w: 16, bg: '0F766E', align: 'center' },
+      { h: 'Jumlah Masuk', w: 20, bg: '0F766E', align: 'right' },
+      { h: 'Keterangan', w: 54, bg: '0F766E', align: 'left' },
+      { h: '_id_sistem', w: 22, bg: '475569', align: 'left', hidden: true }
+    ];
+    masukCols.forEach((col, c) => setCell(wsMasuk, 0, c, col.h, makeHeaderStyle(col.bg, col.align)));
+
+    sortedMasuk.forEach((m, i) => {
+      const r = i + 1;
+      const bg = i % 2 === 1 ? 'F0FDFA' : 'FFFFFF';
+      setCell(wsMasuk, r, 0, normalizeDateYmd(m.tanggal, activeYearStr), makeBodyStyle({ bgRgb: bg, align: 'center', numFmt: '@' }), { z: '@' });
+      setCell(wsMasuk, r, 1, String(m.sumberCode || '').trim(), makeBodyStyle({ bgRgb: bg, fgRgb: '0F766E', bold: true, align: 'center', numFmt: '@' }), { z: '@' });
+      setCell(wsMasuk, r, 2, Number(m.jumlah || 0), makeBodyStyle({ bgRgb: bg, fgRgb: '047857', bold: true, align: 'right', numFmt: '#,##0.00' }), { z: '#,##0.00' });
+      setCell(wsMasuk, r, 3, String(m.keterangan || '').trim(), makeBodyStyle({ bgRgb: bg, align: 'left' }));
+      setCell(wsMasuk, r, 4, String(m.id || '').trim(), makeBodyStyle({ bgRgb: 'F8FAFC', fgRgb: '64748B', numFmt: '@' }), { z: '@' });
+    });
+
+    wsMasuk['!ref'] = `A1:E${Math.max(2, sortedMasuk.length + 1)}`;
+    wsMasuk['!cols'] = masukCols.map((c) => (c.hidden ? { wch: c.w, hidden: true } : { wch: c.w }));
+    wsMasuk['!rows'] = [{ hpt: 26 }];
+    wsMasuk['!autofilter'] = { ref: `A1:D${Math.max(2, sortedMasuk.length + 1)}` };
+    XLSX.utils.book_append_sheet(wb, wsMasuk, 'Kas Masuk');
+
+    // -----------------------------------------------------------------------
+    // SHEET 5: SPP & Belanja (Tema Rose #9F1239)
+    // -----------------------------------------------------------------------
+    const sortedBelanja = [...belanjaList].sort((a, b) =>
+      normalizeDateYmd(a.tanggal, activeYearStr).localeCompare(normalizeDateYmd(b.tanggal, activeYearStr))
+    );
+    const wsSpp = {};
+    const sppCols = [
+      { h: 'Nomor SPP', w: 22, bg: '9F1239', align: 'left' },
+      { h: 'Tanggal', w: 14, bg: '9F1239', align: 'center' },
+      { h: 'Kode Kegiatan', w: 14, bg: '9F1239', align: 'center' },
+      { h: 'Nama Kegiatan', w: 46, bg: '9F1239', align: 'left' },
+      { h: 'Sumber Dana', w: 15, bg: '9F1239', align: 'center' },
+      { h: 'Jumlah SPP', w: 19, bg: '9F1239', align: 'right' },
+      { h: 'Penerima', w: 24, bg: '9F1239', align: 'left' },
+      { h: 'Keterangan', w: 38, bg: '9F1239', align: 'left' },
+      { h: '_id_sistem', w: 22, bg: '475569', align: 'left', hidden: true },
+      { h: '_kegiatan_id', w: 22, bg: '475569', align: 'left', hidden: true }
+    ];
+    sppCols.forEach((col, c) => setCell(wsSpp, 0, c, col.h, makeHeaderStyle(col.bg, col.align)));
+
+    sortedBelanja.forEach((b, i) => {
+      const r = i + 1;
+      const bg = i % 2 === 1 ? 'FFF1F2' : 'FFFFFF';
+      const keg = kegiatanById.get(String(b.kegiatanId || ''));
+      setCell(wsSpp, r, 0, String(b.nomorSpp || '').trim(), makeBodyStyle({ bgRgb: bg, bold: true, align: 'left', numFmt: '@' }), { z: '@' });
+      setCell(wsSpp, r, 1, normalizeDateYmd(b.tanggal, activeYearStr), makeBodyStyle({ bgRgb: bg, align: 'center', numFmt: '@' }), { z: '@' });
+      setCell(wsSpp, r, 2, keg ? recoverCodeText(keg.code) : '', makeBodyStyle({ bgRgb: bg, align: 'center', numFmt: '@' }), { z: '@' });
+      setCell(wsSpp, r, 3, keg ? String(keg.nama || '').trim() : '', makeBodyStyle({ bgRgb: bg, align: 'left' }));
+      setCell(wsSpp, r, 4, keg ? String(keg.sumberCode || '').trim() : '', makeBodyStyle({ bgRgb: bg, fgRgb: '047857', bold: true, align: 'center', numFmt: '@' }), { z: '@' });
+      setCell(wsSpp, r, 5, Number(b.jumlah || 0), makeBodyStyle({ bgRgb: bg, fgRgb: '9F1239', bold: true, align: 'right', numFmt: '#,##0.00' }), { z: '#,##0.00' });
+      setCell(wsSpp, r, 6, String(b.penerima || '').trim(), makeBodyStyle({ bgRgb: bg, align: 'left' }));
+      setCell(wsSpp, r, 7, String(b.keterangan || '').trim(), makeBodyStyle({ bgRgb: bg, align: 'left' }));
+      setCell(wsSpp, r, 8, String(b.id || '').trim(), makeBodyStyle({ bgRgb: 'F8FAFC', fgRgb: '64748B', numFmt: '@' }), { z: '@' });
+      setCell(wsSpp, r, 9, String(b.kegiatanId || '').trim(), makeBodyStyle({ bgRgb: 'F8FAFC', fgRgb: '64748B', numFmt: '@' }), { z: '@' });
+    });
+
+    wsSpp['!ref'] = `A1:J${Math.max(2, sortedBelanja.length + 1)}`;
+    wsSpp['!cols'] = sppCols.map((c) => (c.hidden ? { wch: c.w, hidden: true } : { wch: c.w }));
+    wsSpp['!rows'] = [{ hpt: 26 }];
+    wsSpp['!autofilter'] = { ref: `A1:H${Math.max(2, sortedBelanja.length + 1)}` };
+    XLSX.utils.book_append_sheet(wb, wsSpp, 'SPP & Belanja');
+
+    // -----------------------------------------------------------------------
+    // SHEET 6: Penyesuaian (Tema Ungu Indigo #4338CA)
+    // -----------------------------------------------------------------------
+    const sortedPeny = [...penyesuaianList].sort((a, b) =>
+      normalizeDateYmd(a.tanggal, activeYearStr).localeCompare(normalizeDateYmd(b.tanggal, activeYearStr))
+    );
+    const wsPeny = {};
+    const penyCols = [
+      { h: 'Tanggal', w: 14, bg: '4338CA', align: 'center' },
+      { h: 'Tipe', w: 12, bg: '4338CA', align: 'center' },
+      { h: 'Sumber Dana', w: 15, bg: '4338CA', align: 'center' },
+      { h: 'Kode Kegiatan', w: 14, bg: '4338CA', align: 'center' },
+      { h: 'Nama Kegiatan', w: 42, bg: '4338CA', align: 'left' },
+      { h: 'Jumlah', w: 19, bg: '4338CA', align: 'right' },
+      { h: 'Nomor Bukti', w: 20, bg: '4338CA', align: 'left' },
+      { h: 'Keterangan', w: 38, bg: '4338CA', align: 'left' },
+      { h: '_id_sistem', w: 22, bg: '475569', align: 'left', hidden: true },
+      { h: '_kegiatan_id', w: 22, bg: '475569', align: 'left', hidden: true }
+    ];
+    penyCols.forEach((col, c) => setCell(wsPeny, 0, c, col.h, makeHeaderStyle(col.bg, col.align)));
+
+    sortedPeny.forEach((p, i) => {
+      const r = i + 1;
+      const bg = i % 2 === 1 ? 'EEF2FF' : 'FFFFFF';
+      const tipe = String(p.tipe || '').trim().toLowerCase();
+      const keg = p.kegiatanId ? kegiatanById.get(String(p.kegiatanId)) : null;
+      setCell(wsPeny, r, 0, normalizeDateYmd(p.tanggal, activeYearStr), makeBodyStyle({ bgRgb: bg, align: 'center', numFmt: '@' }), { z: '@' });
+      setCell(wsPeny, r, 1, tipe, makeBodyStyle({ bgRgb: bg, fgRgb: tipe === 'masuk' ? '047857' : '9F1239', bold: true, align: 'center' }));
+      setCell(wsPeny, r, 2, String(p.sumberCode || '').trim(), makeBodyStyle({ bgRgb: bg, bold: true, align: 'center', numFmt: '@' }), { z: '@' });
+      setCell(wsPeny, r, 3, keg ? recoverCodeText(keg.code) : '', makeBodyStyle({ bgRgb: bg, align: 'center', numFmt: '@' }), { z: '@' });
+      setCell(wsPeny, r, 4, keg ? String(keg.nama || '').trim() : '', makeBodyStyle({ bgRgb: bg, align: 'left' }));
+      setCell(wsPeny, r, 5, Number(p.jumlah || 0), makeBodyStyle({ bgRgb: bg, fgRgb: tipe === 'masuk' ? '047857' : '9F1239', bold: true, align: 'right', numFmt: '#,##0.00' }), { z: '#,##0.00' });
+      setCell(wsPeny, r, 6, String(p.nomorBukti || '').trim(), makeBodyStyle({ bgRgb: bg, align: 'left', numFmt: '@' }), { z: '@' });
+      setCell(wsPeny, r, 7, String(p.keterangan || '').trim(), makeBodyStyle({ bgRgb: bg, align: 'left' }));
+      setCell(wsPeny, r, 8, String(p.id || '').trim(), makeBodyStyle({ bgRgb: 'F8FAFC', fgRgb: '64748B', numFmt: '@' }), { z: '@' });
+      setCell(wsPeny, r, 9, String(p.kegiatanId || '').trim(), makeBodyStyle({ bgRgb: 'F8FAFC', fgRgb: '64748B', numFmt: '@' }), { z: '@' });
+    });
+
+    wsPeny['!ref'] = `A1:J${Math.max(2, sortedPeny.length + 1)}`;
+    wsPeny['!cols'] = penyCols.map((c) => (c.hidden ? { wch: c.w, hidden: true } : { wch: c.w }));
+    wsPeny['!rows'] = [{ hpt: 26 }];
+    wsPeny['!autofilter'] = { ref: `A1:H${Math.max(2, sortedPeny.length + 1)}` };
+    XLSX.utils.book_append_sheet(wb, wsPeny, 'Penyesuaian');
+
+    const safeDesa = String(namaDesa).replace(/[^a-zA-Z0-9_-]/g, '_');
+    XLSX.writeFile(wb, `APBDes_Lengkap_${safeDesa}_TA${activeYearStr}.xlsx`);
   };
 
   // =========================================================================
-  // 2. PARSE & VALIDASI FILE EXCEL YANG DIUNGGAH (SEBELUM SIMPAN)
+  // 2. PARSE & VALIDASI FILE EXCEL YANG DIUNGGAH (MENDUKUNG 2-SHEET & 6-SHEET)
   // =========================================================================
   const handleFileSelected = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setParseError('');
     setPreview(null);
+    setIncludeTransactionsImport(false);
     setFileName(file.name);
 
     try {
@@ -290,6 +523,9 @@ export const ExcelSyncModal = ({
 
       const shSumber = findSheet(['sumber dana', 'sumber_dana', '05_sumber_dana', 'sumber']);
       const shKeg = findSheet(['kegiatan', '06_kegiatan', 'program']);
+      const shMasuk = findSheet(['kas masuk', 'anggaran_masuk', 'kas_masuk']);
+      const shSpp = findSheet(['spp & belanja', 'spp', 'belanja']);
+      const shPeny = findSheet(['penyesuaian', 'koreksi']);
 
       if (!shSumber && !shKeg) {
         setParseError(
@@ -337,7 +573,7 @@ export const ExcelSyncModal = ({
         }
       }
 
-      // Lookup maps untuk auto-resolve Bidang, Rekening, dan Pelaksana
+      // Lookup maps untuk auto-resolve Bidang, Rekening, Pelaksana
       const bidangByCode = new Map();
       bidangList.forEach((b) => {
         const c = recoverCodeText(b.code).replace(/^0+/, '');
@@ -374,6 +610,7 @@ export const ExcelSyncModal = ({
       let countUpdated = 0;
       let countUnchanged = 0;
       const warnings = [];
+      const tsBase = Date.now();
 
       if (shKeg) {
         const aoa = XLSX.utils.sheet_to_json(shKeg, { header: 1, defval: '', raw: true });
@@ -393,7 +630,6 @@ export const ExcelSyncModal = ({
             return;
           }
 
-          const tsBase = Date.now();
           for (let i = 1; i < aoa.length; i++) {
             const row = aoa[i];
             const nama = String(row[idxNama] ?? '').trim();
@@ -407,7 +643,6 @@ export const ExcelSyncModal = ({
             const bulanSelesai = idxSelesai !== -1 ? normalizeBulan(row[idxSelesai]) : '';
             let rawId = idxId !== -1 ? String(row[idxId] ?? '').trim() : '';
 
-            // Fallback cocokkan ke kegiatan lama berdasarkan signature jika _id_sistem kosong
             let oldKeg = rawId ? existingKegById.get(rawId) : null;
             if (!oldKeg) {
               const sig = `${code}|${nama.toLowerCase()}|${sumberCode.toUpperCase()}`;
@@ -425,7 +660,6 @@ export const ExcelSyncModal = ({
             }
             usedIds.add(finalId);
 
-            // Auto-resolve Bidang dari 2 digit pertama Kode Kegiatan (mis. "02.03.10" -> "02")
             const segs = code.split('.').filter(Boolean);
             const bidPrefix = segs[0] ? segs[0].padStart(2, '0') : '';
             const bidPrefixNoZero = bidPrefix.replace(/^0+/, '');
@@ -436,7 +670,6 @@ export const ExcelSyncModal = ({
               bidangList[0]?.id ||
               'bid-1';
 
-            // Auto-resolve Kode Rekening dari 2 segmen pertama (mis. "02.03")
             const subPrefix = segs.length >= 2 ? `${segs[0].padStart(2, '0')}.${segs[1].padStart(2, '0')}` : '';
             const kodeRekeningId =
               (subPrefix && rekByCode.get(subPrefix)) ||
@@ -444,7 +677,6 @@ export const ExcelSyncModal = ({
               firstRekByBidang.get(bidangId) ||
               '';
 
-            // Auto-resolve Pelaksana (PKA) dari nama (otomatis daftarkan jika nama baru)
             let pelaksanaId = oldKeg?.pelaksanaId || '';
             if (pkaNameRaw) {
               const lowerPka = pkaNameRaw.toLowerCase();
@@ -458,9 +690,8 @@ export const ExcelSyncModal = ({
               }
             }
 
-            if (!oldKeg) {
-              countNew++;
-            } else {
+            if (!oldKeg) countNew++;
+            else {
               const changed =
                 recoverCodeText(oldKeg.code) !== code ||
                 String(oldKeg.nama || '').trim() !== nama ||
@@ -491,12 +722,140 @@ export const ExcelSyncModal = ({
         }
       }
 
+      // Lookup kegiatan hasil parse untuk tautan transaksi (SPP & Penyesuaian)
+      const parsedKegById = new Map(parsedKegs.map((k) => [k.id, k]));
+      const parsedKegByNameCode = new Map();
+      parsedKegs.forEach((k) => {
+        parsedKegByNameCode.set(`${k.code}|${k.nama.toLowerCase()}`, k.id);
+        if (!parsedKegByNameCode.has(k.nama.toLowerCase())) {
+          parsedKegByNameCode.set(k.nama.toLowerCase(), k.id);
+        }
+      });
+
+      // Parse opsional Sheet 4: Kas Masuk
+      const parsedMasuk = [];
+      if (shMasuk) {
+        const aoa = XLSX.utils.sheet_to_json(shMasuk, { header: 1, defval: '', raw: true });
+        if (aoa.length > 1) {
+          const hdr = aoa[0];
+          const idxTgl = getHeaderIndex(hdr, ['tanggal', 'tgl']);
+          const idxSumber = getHeaderIndex(hdr, ['sumberdana', 'sumbercode', 'sumber']);
+          const idxJml = getHeaderIndex(hdr, ['jumlahmasuk', 'jumlah', 'nominal']);
+          const idxKet = getHeaderIndex(hdr, ['keterangan', 'uraian']);
+          const idxId = getHeaderIndex(hdr, ['idsistem', 'id']);
+          if (idxSumber !== -1 && idxJml !== -1) {
+            for (let i = 1; i < aoa.length; i++) {
+              const row = aoa[i];
+              const sc = String(row[idxSumber] ?? '').trim();
+              const jml = parseIndoNumber(row[idxJml]);
+              if (!sc || jml === 0) continue;
+              const rawId = idxId !== -1 ? String(row[idxId] ?? '').trim() : '';
+              parsedMasuk.push({
+                id: rawId || `in-${activeYearStr}-${tsBase}-${i}`,
+                tanggal: idxTgl !== -1 ? normalizeDateYmd(row[idxTgl], activeYearStr) : `${activeYearStr}-01-01`,
+                sumberCode: sc,
+                jumlah: jml,
+                keterangan: idxKet !== -1 ? String(row[idxKet] ?? '').trim() : '',
+                tahun: activeYearStr
+              });
+            }
+          }
+        }
+      }
+
+      // Parse opsional Sheet 5: SPP & Belanja
+      const parsedBelanja = [];
+      if (shSpp) {
+        const aoa = XLSX.utils.sheet_to_json(shSpp, { header: 1, defval: '', raw: true });
+        if (aoa.length > 1) {
+          const hdr = aoa[0];
+          const idxNo = getHeaderIndex(hdr, ['nomorspp', 'nospp', 'spp']);
+          const idxTgl = getHeaderIndex(hdr, ['tanggal', 'tgl']);
+          const idxCode = getHeaderIndex(hdr, ['kodekegiatan', 'kode']);
+          const idxNama = getHeaderIndex(hdr, ['namakegiatan', 'kegiatan']);
+          const idxJml = getHeaderIndex(hdr, ['jumlahspp', 'jumlah', 'nominal']);
+          const idxPen = getHeaderIndex(hdr, ['penerima']);
+          const idxKet = getHeaderIndex(hdr, ['keterangan', 'uraian']);
+          const idxId = getHeaderIndex(hdr, ['idsistem', 'id']);
+          const idxKegId = getHeaderIndex(hdr, ['kegiatanid']);
+          if (idxJml !== -1) {
+            for (let i = 1; i < aoa.length; i++) {
+              const row = aoa[i];
+              const jml = parseIndoNumber(row[idxJml]);
+              const noSpp = idxNo !== -1 ? String(row[idxNo] ?? '').trim() : '';
+              if (!noSpp && jml === 0) continue;
+              const rawId = idxId !== -1 ? String(row[idxId] ?? '').trim() : '';
+              let kegId = idxKegId !== -1 ? String(row[idxKegId] ?? '').trim() : '';
+              if (!kegId || !parsedKegById.has(kegId)) {
+                const c = idxCode !== -1 ? recoverCodeText(row[idxCode]) : '';
+                const n = idxNama !== -1 ? String(row[idxNama] ?? '').trim().toLowerCase() : '';
+                kegId = parsedKegByNameCode.get(`${c}|${n}`) || parsedKegByNameCode.get(n) || kegId;
+              }
+              parsedBelanja.push({
+                id: rawId || `bel-${activeYearStr}-${tsBase}-${i}`,
+                nomorSpp: noSpp || `SPP-${i}`,
+                tanggal: idxTgl !== -1 ? normalizeDateYmd(row[idxTgl], activeYearStr) : `${activeYearStr}-01-01`,
+                kegiatanId: kegId,
+                jumlah: jml,
+                keterangan: idxKet !== -1 ? String(row[idxKet] ?? '').trim() : '',
+                penerima: idxPen !== -1 ? String(row[idxPen] ?? '').trim() : '',
+                tahun: activeYearStr
+              });
+            }
+          }
+        }
+      }
+
+      // Parse opsional Sheet 6: Penyesuaian
+      const parsedPeny = [];
+      if (shPeny) {
+        const aoa = XLSX.utils.sheet_to_json(shPeny, { header: 1, defval: '', raw: true });
+        if (aoa.length > 1) {
+          const hdr = aoa[0];
+          const idxTgl = getHeaderIndex(hdr, ['tanggal', 'tgl']);
+          const idxTipe = getHeaderIndex(hdr, ['tipe', 'jenis']);
+          const idxSumber = getHeaderIndex(hdr, ['sumberdana', 'sumbercode', 'sumber']);
+          const idxCode = getHeaderIndex(hdr, ['kodekegiatan', 'kode']);
+          const idxNama = getHeaderIndex(hdr, ['namakegiatan', 'kegiatan']);
+          const idxJml = getHeaderIndex(hdr, ['jumlah', 'nominal']);
+          const idxBukti = getHeaderIndex(hdr, ['nomorbukti', 'bukti']);
+          const idxKet = getHeaderIndex(hdr, ['keterangan', 'uraian']);
+          const idxId = getHeaderIndex(hdr, ['idsistem', 'id']);
+          const idxKegId = getHeaderIndex(hdr, ['kegiatanid']);
+          if (idxTipe !== -1 && idxJml !== -1) {
+            for (let i = 1; i < aoa.length; i++) {
+              const row = aoa[i];
+              const tipe = String(row[idxTipe] ?? '').trim().toLowerCase();
+              const jml = parseIndoNumber(row[idxJml]);
+              if (!tipe || jml === 0) continue;
+              const rawId = idxId !== -1 ? String(row[idxId] ?? '').trim() : '';
+              let kegId = idxKegId !== -1 ? String(row[idxKegId] ?? '').trim() : '';
+              if (!kegId && idxNama !== -1) {
+                const c = idxCode !== -1 ? recoverCodeText(row[idxCode]) : '';
+                const n = String(row[idxNama] ?? '').trim().toLowerCase();
+                if (n) kegId = parsedKegByNameCode.get(`${c}|${n}`) || parsedKegByNameCode.get(n) || '';
+              }
+              parsedPeny.push({
+                id: rawId || `peny-${activeYearStr}-${tsBase}-${i}`,
+                tanggal: idxTgl !== -1 ? normalizeDateYmd(row[idxTgl], activeYearStr) : `${activeYearStr}-01-01`,
+                tipe: tipe === 'masuk' ? 'masuk' : 'potong',
+                sumberCode: idxSumber !== -1 ? String(row[idxSumber] ?? '').trim() : '',
+                kegiatanId: kegId,
+                jumlah: jml,
+                keterangan: idxKet !== -1 ? String(row[idxKet] ?? '').trim() : '',
+                nomorBukti: idxBukti !== -1 ? String(row[idxBukti] ?? '').trim() : '',
+                tahun: activeYearStr
+              });
+            }
+          }
+        }
+      }
+
       if (parsedSumbers.length === 0 && parsedKegs.length === 0) {
         setParseError('Tidak ditemukan baris data valid di sheet "Sumber Dana" maupun "Kegiatan".');
         return;
       }
 
-      // Cek kegiatan lama yang sudah memiliki transaksi SPP tapi hilang di file Excel
       const protectedMissing = kegiatanList.filter((k) => {
         const hasReal = Number(realisasiKegiatanMap[k.id] || 0) > 0;
         return hasReal && !usedIds.has(String(k.id).trim());
@@ -507,10 +866,8 @@ export const ExcelSyncModal = ({
         return !hasReal && !usedIds.has(String(k.id).trim());
       }).length;
 
-      // Cek sumber dana yang dipakai kegiatan tapi belum terdaftar di sheet Sumber Dana
-      const validSumberSet = new Set(
-        (parsedSumbers.length > 0 ? parsedSumbers : sumberDanaList).map((s) => String(s.code).trim().toUpperCase())
-      );
+      const activeSumberList = parsedSumbers.length > 0 ? parsedSumbers : sumberDanaList;
+      const validSumberSet = new Set(activeSumberList.map((s) => String(s.code).trim().toUpperCase()));
       const unknownSumbers = [...new Set(
         parsedKegs.map((k) => k.sumberCode).filter((sc) => sc && !validSumberSet.has(sc.toUpperCase()))
       )];
@@ -518,13 +875,11 @@ export const ExcelSyncModal = ({
         warnings.push(`Sumber dana di sheet Kegiatan belum ada di sheet Sumber Dana: ${unknownSumbers.join(', ')}`);
       }
 
-      const activeSumberList = parsedSumbers.length > 0 ? parsedSumbers : sumberDanaList;
       const totalTargetSumber = activeSumberList.reduce((a, s) => a + Number(s.paguTarget || 0), 0);
       const allEffectiveKegs = [...parsedKegs, ...protectedMissing];
       const totalPaguKeg = allEffectiveKegs.reduce((a, k) => a + Number(k.pagu || 0), 0);
       const selisih = totalTargetSumber - totalPaguKeg;
 
-      // Hitung keseimbangan PER SUMBER DANA (Target per Sumber Dana HARUS sama dengan total kegiatan dari sumber tsb)
       const kegSumBySumber = {};
       allEffectiveKegs.forEach((k) => {
         const sc = String(k.sumberCode || '').trim().toUpperCase();
@@ -542,11 +897,16 @@ export const ExcelSyncModal = ({
         .filter((item) => Math.abs(item.diff) >= 0.01);
 
       const isFullyBalanced = Math.abs(selisih) < 0.01 && unbalancedSumbers.length === 0;
+      const hasTransactionSheets = Boolean(shMasuk || shSpp || shPeny);
 
       setPreview({
         sumberDana: parsedSumbers,
         kegiatan: parsedKegs,
         newPelaksana,
+        anggaranMasuk: parsedMasuk,
+        belanja: parsedBelanja,
+        penyesuaian: parsedPeny,
+        hasTransactionSheets,
         countNew,
         countUpdated,
         countUnchanged,
@@ -571,7 +931,11 @@ export const ExcelSyncModal = ({
     onConfirmImport({
       sumberDana: preview.sumberDana,
       kegiatan: preview.kegiatan.map(({ pelaksanaNama, ...rest }) => rest),
-      newPelaksana: preview.newPelaksana
+      newPelaksana: preview.newPelaksana,
+      includeTransactions: includeTransactionsImport,
+      anggaranMasuk: includeTransactionsImport ? preview.anggaranMasuk : [],
+      belanja: includeTransactionsImport ? preview.belanja : [],
+      penyesuaian: includeTransactionsImport ? preview.penyesuaian : []
     });
   };
 
@@ -586,10 +950,10 @@ export const ExcelSyncModal = ({
             </div>
             <div className="min-w-0">
               <h3 className="text-sm sm:text-base font-black text-slate-900 truncate">
-                Export &amp; Import Excel APBDes (TA {activeYearStr})
+                Export &amp; Import Excel Lengkap (TA {activeYearStr})
               </h3>
               <p className="text-[11px] text-slate-500">
-                Format simpel 2 sheet: <strong>Sumber Dana</strong> &amp; <strong>Kegiatan</strong> — data transaksi SPP &amp; Kas tetap 100% aman.
+                1 file berwarna utuh 6 sheet: <strong>Ringkasan, Sumber Dana, Kegiatan, Kas Masuk, SPP &amp; Penyesuaian</strong>.
               </p>
             </div>
           </div>
@@ -609,13 +973,13 @@ export const ExcelSyncModal = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* EXPORT */}
             <div className="border border-emerald-200 bg-emerald-50/50 rounded-2xl p-4 flex flex-col justify-between gap-3">
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                  Langkah 1 · Download
+                  Langkah 1 · Backup / Export
                 </span>
-                <h4 className="font-extrabold text-sm text-slate-900">Export ke Excel (.xlsx)</h4>
+                <h4 className="font-extrabold text-sm text-slate-900">Export Lengkap Berwarna (.xlsx)</h4>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
-                  Unduh <strong>{sumberDanaList.length} Sumber Dana</strong> &amp; <strong>{kegiatanList.length} Kegiatan</strong> TA {activeYearStr} lengkap rumus Cek Keseimbangan &amp; ID tersembunyi.
+                  Mencakup seluruh data TA {activeYearStr}: <strong>{sumberDanaList.length} Sumber</strong>, <strong>{kegiatanList.length} Kegiatan</strong>, <strong>{anggaranMasukList.length} Kas Masuk</strong>, <strong>{belanjaList.length} SPP</strong>, &amp; <strong>{penyesuaianList.length} Penyesuaian</strong>.
                 </p>
               </div>
               <button
@@ -624,19 +988,19 @@ export const ExcelSyncModal = ({
                 className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-colors"
               >
                 <span>📥</span>
-                <span>Download Excel TA {activeYearStr}</span>
+                <span>Download Excel Lengkap TA {activeYearStr}</span>
               </button>
             </div>
 
             {/* IMPORT */}
             <div className="border border-blue-200 bg-blue-50/50 rounded-2xl p-4 flex flex-col justify-between gap-3">
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
-                  Langkah 2 · Upload
+                  Langkah 2 · Upload / Restore
                 </span>
                 <h4 className="font-extrabold text-sm text-slate-900">Import Balik dari Excel</h4>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
-                  Setelah diedit di Excel, unggah file `.xlsx` di sini. Akan tampil <strong>Preview Validasi</strong> dulu sebelum data disimpan.
+                  Unggah file `.xlsx` (2 sheet maupun 6 sheet lengkap). Bawaan hanya memperbarui <strong>Sumber Dana &amp; Kegiatan</strong> — atau centang opsi <em>Restore Transaksi</em> di preview.
                 </p>
               </div>
 
@@ -667,14 +1031,13 @@ export const ExcelSyncModal = ({
             </div>
           </div>
 
-          {/* Error Parse */}
           {parseError && (
             <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
               ⚠️ {parseError}
             </div>
           )}
 
-          {/* PREVIEW VALIDASI SEBELUM SIMPAN */}
+          {/* PREVIEW VALIDASI */}
           {preview && (
             <div className="border border-slate-200 rounded-2xl p-4 space-y-3.5 bg-slate-50/70">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
@@ -683,7 +1046,7 @@ export const ExcelSyncModal = ({
                     🔍 Preview Validasi: {fileName}
                   </h4>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Periksa angka di bawah ini sebelum menerapkan perubahan ke TA {activeYearStr}.
+                    Periksa ringkasan di bawah ini sebelum menyimpan ke TA {activeYearStr}.
                   </p>
                 </div>
                 <span
@@ -718,7 +1081,7 @@ export const ExcelSyncModal = ({
                   </p>
                 </div>
                 <div className="bg-white rounded-xl p-2.5 border border-slate-200">
-                  <p className="text-[9.5px] font-bold uppercase text-slate-400">Perubahan</p>
+                  <p className="text-[9.5px] font-bold uppercase text-slate-400">Perubahan Keg</p>
                   <p className="text-[11px] font-extrabold text-slate-800 mt-0.5">
                     <span className="text-emerald-700">+{preview.countNew} baru</span> ·{' '}
                     <span className="text-blue-700">~{preview.countUpdated} ubah</span>
@@ -728,11 +1091,39 @@ export const ExcelSyncModal = ({
                   </p>
                 </div>
                 <div className="bg-white rounded-xl p-2.5 border border-slate-200">
-                  <p className="text-[9.5px] font-bold uppercase text-slate-400">Transaksi SPP</p>
-                  <p className="text-xs font-black text-emerald-700 mt-0.5">🛡️ 100% Aman</p>
-                  <p className="text-[10px] text-slate-500">Tidak disentuh</p>
+                  <p className="text-[9.5px] font-bold uppercase text-slate-400">Data Transaksi</p>
+                  <p className={`text-xs font-black mt-0.5 ${includeTransactionsImport ? 'text-indigo-700' : 'text-emerald-700'}`}>
+                    {includeTransactionsImport ? '🔄 Ikut Restore' : '🛡️ Tidak Disentuh'}
+                  </p>
+                  <p className="text-[10px] text-slate-500 truncate">
+                    {preview.anggaranMasuk.length} Msk · {preview.belanja.length} SPP · {preview.penyesuaian.length} Pny
+                  </p>
                 </div>
               </div>
+
+              {/* Opsi Checkbox Restore Transaksi (jika file memiliki sheet transaksi) */}
+              {preview.hasTransactionSheets && (
+                <div className={`p-3 rounded-xl border text-[11px] ${includeTransactionsImport ? 'bg-indigo-50 border-indigo-300 text-indigo-950' : 'bg-white border-slate-200 text-slate-700'}`}>
+                  <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={includeTransactionsImport}
+                      onChange={(e) => setIncludeTransactionsImport(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded accent-indigo-600 shrink-0"
+                    />
+                    <div>
+                      <span className="font-extrabold block">
+                        Ikut Import / Restore Data Transaksi TA {activeYearStr} ({preview.anggaranMasuk.length} Kas Masuk, {preview.belanja.length} SPP &amp; Belanja, {preview.penyesuaian.length} Penyesuaian)
+                      </span>
+                      <span className="text-[10.5px] opacity-80 block mt-0.5">
+                        {includeTransactionsImport
+                          ? '⚠️ Mode Restore Penuh aktif: seluruh transaksi TA ' + activeYearStr + ' akan diganti mengikuti isi file Excel ini (tahun lain tetap utuh).'
+                          : 'Biarkan tidak tercentang jika Bapak hanya ingin mengubah Target Sumber Dana & Daftar Kegiatan tanpa menyentuh transaksi.'}
+                      </span>
+                    </div>
+                  </label>
+                </div>
+              )}
 
               {/* Rincian Sumber Dana yang Belum Berimbang */}
               {preview.unbalancedSumbers && preview.unbalancedSumbers.length > 0 && (
@@ -742,7 +1133,7 @@ export const ExcelSyncModal = ({
                       ⚠️ Sumber Dana Belum Berimbang ({preview.unbalancedSumbers.length} sumber):
                     </p>
                     <p className="text-[10.5px] text-amber-900 mt-0.5">
-                      APBDes dikatakan <strong>Berimbang</strong> apabila Target APBDes pada setiap Sumber Dana sama persis dengan jumlah pagu semua kegiatan dari sumber dana tersebut (contoh: DD pagu Rp 700.000.000 → total semua kegiatan DD juga harus Rp 700.000.000).
+                      APBDes dikatakan <strong>Berimbang</strong> apabila Target APBDes per Sumber Dana sama persis dengan jumlah pagu semua kegiatan dari sumber dana tersebut (contoh: DD pagu Rp 700.000.000 → total semua kegiatan DD juga harus Rp 700.000.000).
                     </p>
                   </div>
                   <div className="bg-white border border-amber-200 rounded-lg overflow-hidden">
@@ -772,7 +1163,6 @@ export const ExcelSyncModal = ({
                 </div>
               )}
 
-              {/* Info PKA Baru */}
               {preview.newPelaksana.length > 0 && (
                 <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-[11px]">
                   <strong>👤 PKA Baru Otomatis Didaftarkan ({preview.newPelaksana.length}):</strong>{' '}
@@ -780,33 +1170,26 @@ export const ExcelSyncModal = ({
                 </div>
               )}
 
-              {/* Peringatan Kegiatan ber-SPP yang otomatis dipertahankan */}
-              {preview.protectedMissing.length > 0 && (
+              {!includeTransactionsImport && preview.protectedMissing.length > 0 && (
                 <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-[11px] space-y-1">
                   <p className="font-extrabold">
-                    🛡️ {preview.protectedMissing.length} kegiatan sudah memiliki transaksi SPP tapi tidak ada di file Excel — otomatis dipertahankan agar data SPP tidak putus:
+                    🛡️ {preview.protectedMissing.length} kegiatan sudah memiliki transaksi SPP tapi tidak ada di file Excel — otomatis dipertahankan agar SPP tidak putus:
                   </p>
                   <ul className="list-disc pl-4 text-[10.5px]">
                     {preview.protectedMissing.slice(0, 5).map((k) => (
                       <li key={k.id}>{k.code} — {k.nama} ({formatRupiah(k.pagu)})</li>
                     ))}
-                    {preview.protectedMissing.length > 5 && (
-                      <li>...dan {preview.protectedMissing.length - 5} kegiatan lainnya.</li>
-                    )}
+                    {preview.protectedMissing.length > 5 && <li>...dan {preview.protectedMissing.length - 5} lainnya.</li>}
                   </ul>
                 </div>
               )}
 
-              {/* Warnings lainnya */}
               {preview.warnings.length > 0 && (
                 <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-[11px] space-y-0.5">
-                  {preview.warnings.map((w, i) => (
-                    <p key={i}>⚠️ {w}</p>
-                  ))}
+                  {preview.warnings.map((w, i) => <p key={i}>⚠️ {w}</p>)}
                 </div>
               )}
 
-              {/* Contoh 8 baris kegiatan pertama */}
               {preview.kegiatan.length > 0 && (
                 <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                   <div className="px-3 py-1.5 bg-slate-100 border-b text-[10px] font-extrabold text-slate-600 uppercase flex justify-between">
@@ -842,7 +1225,7 @@ export const ExcelSyncModal = ({
             </div>
           )}
 
-          {/* Tips & Klu Keseimbangan APBDes */}
+          {/* Panduan 6 Sheet & Klu Keseimbangan */}
           {!preview && (
             <div className="space-y-2.5">
               <div className="bg-amber-50/90 border border-amber-200 rounded-2xl p-3.5 text-[11px] text-amber-950 space-y-1">
@@ -853,11 +1236,16 @@ export const ExcelSyncModal = ({
                   <em>Contoh: jika <strong>DD</strong> mempunyai Target Pagu <strong>Rp 700.000.000</strong>, maka jumlah anggaran seluruh kegiatan yang bersumber dari <strong>DD</strong> juga harus tepat <strong>Rp 700.000.000</strong> (selisih Rp 0).</em>
                 </p>
               </div>
-              <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 text-[11px] text-slate-600 space-y-1">
-                <p className="font-extrabold text-slate-800">💡 Tips Edit Cepat di Excel:</p>
-                <p>• <strong>Bidang &amp; Kode Rekening otomatis</strong> dibaca dari <code>Kode Kegiatan</code> (mis. <code>02.03.10</code> → Bidang 02).</p>
-                <p>• Untuk <strong>menambah kegiatan baru</strong>, cukup tambah baris di paling bawah sheet <code>Kegiatan</code> (kolom ID tersembunyi biarkan kosong).</p>
-                <p>• Seluruh <strong>data transaksi</strong> (Kas Masuk, SPP/Belanja, Penyesuaian, Arus Kas) serta <strong>tahun anggaran lain</strong> tidak akan tersentuh.</p>
+              <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 text-[11px] text-slate-600 space-y-1.5">
+                <p className="font-extrabold text-slate-800">🎨 Isi 6 Sheet Berwarna dalam 1 File Excel TA {activeYearStr}:</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[10.5px]">
+                  <p>🔷 <strong>Ringkasan</strong> — Dashboard rumus otomatis &amp; Klu</p>
+                  <p>🟢 <strong>Sumber Dana</strong> — Target Pagu + cek per sumber</p>
+                  <p>🟠 <strong>Kegiatan</strong> — Daftar kegiatan + realisasi otomatis</p>
+                  <p>🩵 <strong>Kas Masuk</strong> — Riwayat dana masuk RKD</p>
+                  <p>🌹 <strong>SPP &amp; Belanja</strong> — Riwayat pencairan SPP</p>
+                  <p>🟣 <strong>Penyesuaian</strong> — Riwayat koreksi masuk/potong</p>
+                </div>
               </div>
             </div>
           )}
@@ -881,7 +1269,13 @@ export const ExcelSyncModal = ({
               className="px-5 py-2 rounded-xl theme-primary-btn font-extrabold text-xs flex items-center gap-2 shadow-sm disabled:opacity-60"
             >
               <span>{isImporting ? '⏳' : '✅'}</span>
-              <span>{isImporting ? 'Menyimpan ke Google Sheets...' : `Terapkan Import ke TA ${activeYearStr}`}</span>
+              <span>
+                {isImporting
+                  ? 'Menyimpan ke Google Sheets...'
+                  : includeTransactionsImport
+                    ? `Restore Lengkap (+Transaksi) ke TA ${activeYearStr}`
+                    : `Terapkan Sumber & Kegiatan ke TA ${activeYearStr}`}
+              </span>
             </button>
           )}
         </div>

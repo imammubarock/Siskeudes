@@ -2547,8 +2547,12 @@ function importSimpleExcelYear(targetYear, payloadObj, adminUsername, adminPassw
     const sumberListIn = Array.isArray(data.sumberDana) ? data.sumberDana : [];
     const kegiatanListIn = Array.isArray(data.kegiatan) ? data.kegiatan : [];
     const newPelaksanaIn = Array.isArray(data.newPelaksana) ? data.newPelaksana : [];
+    const includeTransactions = Boolean(data.includeTransactions);
+    const masukListIn = Array.isArray(data.anggaranMasuk) ? data.anggaranMasuk : [];
+    const belanjaListIn = Array.isArray(data.belanja) ? data.belanja : [];
+    const penyListIn = Array.isArray(data.penyesuaian) ? data.penyesuaian : [];
 
-    if (sumberListIn.length === 0 && kegiatanListIn.length === 0) {
+    if (sumberListIn.length === 0 && kegiatanListIn.length === 0 && !includeTransactions) {
       throw new Error("File Excel tidak memiliki baris Sumber Dana maupun Kegiatan untuk di-import.");
     }
 
@@ -2649,7 +2653,7 @@ function importSimpleExcelYear(targetYear, payloadObj, adminUsername, adminPassw
         ANNUAL_SHEET_HEADERS.kegiatan,
         cleanYear,
         cleanKegs,
-        (rawRow, headers) => {
+        includeTransactions ? null : (rawRow, headers) => {
           const idIdx = headers.indexOf("id");
           const oldId = idIdx !== -1 ? String(rawRow[idIdx] || "").trim() : "";
           return Boolean(oldId && protectedKegIds[oldId] && !incomingIdSet[oldId]);
@@ -2657,6 +2661,50 @@ function importSimpleExcelYear(targetYear, payloadObj, adminUsername, adminPassw
       );
       kegWritten = resK.writtenCount;
       protectedPreserved = resK.protectedPreservedCount;
+    }
+
+    // 5. Opsional Restore Transaksi (Hanya jika user sengaja mencentang includeTransactions)
+    let masukWritten = 0;
+    let belanjaWritten = 0;
+    let penyWritten = 0;
+    if (includeTransactions) {
+      const masukSheet = ss.getSheetByName("anggaran_masuk") || ss.insertSheet("anggaran_masuk");
+      const cleanMasuk = masukListIn.map((m, idx) => ({
+        id: String(m.id || ("in-" + cleanYear + "-" + (idx + 1))).trim(),
+        tanggal: String(m.tanggal || (cleanYear + "-01-01")).trim(),
+        sumberCode: String(m.sumberCode || "").trim(),
+        jumlah: Number(m.jumlah || 0),
+        keterangan: String(m.keterangan || "").trim(),
+        tahun: cleanYear
+      })).filter(m => m.sumberCode !== "");
+      masukWritten = replaceYearRowsBatch_(masukSheet, ANNUAL_SHEET_HEADERS.anggaran_masuk, cleanYear, cleanMasuk, null).writtenCount;
+
+      const belSheet = ss.getSheetByName("belanja") || ss.insertSheet("belanja");
+      const cleanBel = belanjaListIn.map((b, idx) => ({
+        id: String(b.id || ("bel-" + cleanYear + "-" + (idx + 1))).trim(),
+        nomorSpp: String(b.nomorSpp || ("SPP-" + (idx + 1))).trim(),
+        tanggal: String(b.tanggal || (cleanYear + "-01-01")).trim(),
+        kegiatanId: String(b.kegiatanId || "").trim(),
+        jumlah: Number(b.jumlah || 0),
+        keterangan: String(b.keterangan || "").trim(),
+        penerima: String(b.penerima || "").trim(),
+        tahun: cleanYear
+      }));
+      belanjaWritten = replaceYearRowsBatch_(belSheet, ANNUAL_SHEET_HEADERS.belanja, cleanYear, cleanBel, null).writtenCount;
+
+      const pSheet = ss.getSheetByName("penyesuaian") || ss.insertSheet("penyesuaian");
+      const cleanPeny = penyListIn.map((p, idx) => ({
+        id: String(p.id || ("peny-" + cleanYear + "-" + (idx + 1))).trim(),
+        tanggal: String(p.tanggal || (cleanYear + "-01-01")).trim(),
+        tipe: String(p.tipe || "potong").trim().toLowerCase(),
+        sumberCode: String(p.sumberCode || "").trim(),
+        kegiatanId: String(p.kegiatanId || "").trim(),
+        jumlah: Number(p.jumlah || 0),
+        keterangan: String(p.keterangan || "").trim(),
+        nomorBukti: String(p.nomorBukti || "").trim(),
+        tahun: cleanYear
+      }));
+      penyWritten = replaceYearRowsBatch_(pSheet, ANNUAL_SHEET_HEADERS.penyesuaian, cleanYear, cleanPeny, null).writtenCount;
     }
 
     SpreadsheetApp.flush();
@@ -2668,6 +2716,7 @@ function importSimpleExcelYear(targetYear, payloadObj, adminUsername, adminPassw
     } catch (e) {}
 
     let msg = "Import Excel TA " + cleanYear + " berhasil! (" + sumberWritten + " Sumber Dana, " + kegWritten + " Kegiatan";
+    if (includeTransactions) msg += ", " + masukWritten + " Kas Masuk, " + belanjaWritten + " SPP, " + penyWritten + " Penyesuaian";
     if (addedPkaCount > 0) msg += ", +" + addedPkaCount + " PKA baru";
     if (protectedPreserved > 0) msg += ", " + protectedPreserved + " kegiatan ber-SPP dipertahankan aman";
     msg += ").";
@@ -2677,6 +2726,9 @@ function importSimpleExcelYear(targetYear, payloadObj, adminUsername, adminPassw
       tahun: cleanYear,
       sumber_count: sumberWritten,
       kegiatan_count: kegWritten,
+      masuk_count: masukWritten,
+      belanja_count: belanjaWritten,
+      penyesuaian_count: penyWritten,
       new_pka_count: addedPkaCount,
       protected_preserved_count: protectedPreserved,
       initial_data: initialData,
